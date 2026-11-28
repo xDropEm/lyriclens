@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { GetParams, LrclibClient, SearchParams } from "./lrclib.js";
 import { LrclibError } from "./lrclib.js";
 import type { LrclibTrack } from "./match.js";
-import { findLyrics } from "./resolve.js";
+import { LookupCancelledError, findLyrics, hasLatinLyrics } from "./resolve.js";
 
 function track(overrides: Partial<LrclibTrack>): LrclibTrack {
   return {
@@ -290,5 +290,289 @@ describe("findLyrics", () => {
       minScore: 0.5,
     });
     expect(loose.result).not.toBeNull();
+  });
+});
+
+describe("findLyrics: clean titles and cancellation", () => {
+  it("uses the title as-is when titleIsClean is set", async () => {
+    const { client, calls } = fakeClient({});
+    await findLyrics(
+      { rawTitle: "Hey Jude - Remastered 2015", artist: "The Beatles", titleIsClean: true },
+      client,
+    );
+    expect(calls[0]).toBe("get Hey Jude - Remastered 2015 / The Beatles");
+  });
+
+  it("without an artist, a clean title goes straight to title search", async () => {
+    const { client, calls } = fakeClient({});
+    await findLyrics({ rawTitle: "Song", titleIsClean: true }, client);
+    expect(calls).toEqual(["search q=Song"]);
+  });
+
+  it("stops before the next request once the signal is aborted", async () => {
+    const signal = { aborted: false };
+    const { client, calls } = fakeClient({
+      get: () => {
+        signal.aborted = true;
+        return null;
+      },
+    });
+    await expect(
+      findLyrics({ rawTitle: "Artist - Song" }, client, { signal }),
+    ).rejects.toBeInstanceOf(LookupCancelledError);
+    expect(calls).toEqual(["get Song / Artist"]);
+  });
+
+  it("does not start at all when already aborted", async () => {
+    const { client, calls } = fakeClient({});
+    await expect(
+      findLyrics({ rawTitle: "Artist - Song" }, client, { signal: { aborted: true } }),
+    ).rejects.toBeInstanceOf(LookupCancelledError);
+    expect(calls).toEqual([]);
+  });
+});
+
+describe("findLyrics: trusted artist guard", () => {
+  const sameTitleOtherArtist = track({
+    id: 30,
+    trackName: "Always On Time",
+    artistName: "Jona, Jonathan Manalo",
+    duration: 224,
+  });
+
+  it("rejects a same-title song by another artist when the artist is trusted", async () => {
+    // Reproduces a real mismatch: YouTube Music-style clean metadata from the browser.
+    const { client } = fakeClient({ search: () => [sameTitleOtherArtist] });
+    const r = await findLyrics(
+      { rawTitle: "ALWAYS ON TIME", channel: "Talha Anjum", durationSec: 224 },
+      client,
+    );
+    expect(r).toEqual({ result: null, strategyUsed: null, score: 0 });
+  });
+
+  it("also guards non-browser clean metadata", async () => {
+    const { client } = fakeClient({ search: () => [sameTitleOtherArtist] });
+    const r = await findLyrics(
+      { rawTitle: "Always On Time", artist: "Talha Anjum", titleIsClean: true, durationSec: 224 },
+      client,
+    );
+    expect(r.result).toBeNull();
+  });
+
+  it("still accepts the right artist from the title search", async () => {
+    const right = track({
+      id: 31,
+      trackName: "Always On Time",
+      artistName: "Talha Anjum",
+      duration: 224,
+    });
+    const { client } = fakeClient({
+      search: (p) => ("q" in p ? [sameTitleOtherArtist, right] : []),
+    });
+    const r = await findLyrics(
+      { rawTitle: "ALWAYS ON TIME", channel: "Talha Anjum", durationSec: 224 },
+      client,
+    );
+    expect(r).toMatchObject({ strategyUsed: "search-title", result: { id: 31 } });
+  });
+
+  it("does not guard a weak (low-confidence) artist guess", async () => {
+    // "Song | Film | X": X is often an actor, so the real singer must still be found.
+    const real = track({
+      id: 32,
+      trackName: "Chaleya",
+      artistName: "Arijit Singh, Shilpa Rao",
+      duration: 200,
+    });
+    const { client } = fakeClient({ search: (p) => ("q" in p ? [real] : []) });
+    const r = await findLyrics(
+      { rawTitle: "Chaleya | Jawan | Shah Rukh Khan", channel: "T-Series", durationSec: 200 },
+      client,
+    );
+    expect(r).toMatchObject({ strategyUsed: "search-title", result: { id: 32 } });
+  });
+
+  it("guards the plain-lyrics fallback too", async () => {
+    const plainOther = { ...sameTitleOtherArtist, syncedLyrics: null };
+    const { client } = fakeClient({ search: () => [plainOther] });
+    const r = await findLyrics(
+      { rawTitle: "ALWAYS ON TIME", channel: "Talha Anjum", durationSec: 224 },
+      client,
+    );
+    expect(r.strategyUsed).toBeNull();
+  });
+});
+
+describe("findLyrics: duration mismatch needs corroboration without a trusted artist", () => {
+  // Real cases observed in the cache.
+  const diwanay = track({
+    id: 40,
+    trackName:
+      "Diwanay Dil | Coke Studio Nu.WAV · Talha Anjum · Talhah Yunus · Sabaat Batin · Jokhay",
+    artistName: "SHRAvity",
+    albumName: "",
+    duration: 231,
+  });
+  const otherShabnam = track({
+    id: 41,
+    trackName: "Chand Tare Phool Shabnam Tumse Acha Kaun Hai",
+    artistName: "Tauseef Akhtar",
+    albumName: "",
+    duration: 304,
+  });
+
+  it("accepts a long-intro video when the rest of the title corroborates the candidate", async () => {
+    const { client } = fakeClient({ search: (p) => ("q" in p ? [diwanay] : []) });
+    const r = await findLyrics(
+      {
+        rawTitle: "Diwanay Dil | Coke Studio Nu.WAV | Young Stunners x Sabaat Batin x Jokhay",
+        channel: "Coke Studio Pakistan",
+        durationSec: 285,
+      },
+      client,
+    );
+    expect(r).toMatchObject({ strategyUsed: "search-title", result: { id: 40 } });
+  });
+
+  it("rejects a different song that only shares one title word (even with matching duration)", async () => {
+    const sameLength = { ...otherShabnam, id: 43, duration: 224 };
+    const { client: c2 } = fakeClient({ search: (p) => ("q" in p ? [sameLength] : []) });
+    expect(
+      (await findLyrics({ rawTitle: "Shabnam | Maanu", durationSec: 224 }, c2)).result,
+    ).toBeNull();
+
+    const { client } = fakeClient({ search: (p) => ("q" in p ? [otherShabnam] : []) });
+    const r = await findLyrics({ rawTitle: "Shabnam | Maanu", durationSec: 224 }, client);
+    expect(r.result).toBeNull();
+  });
+
+  it("does not need corroboration when the durations agree", async () => {
+    const close = { ...otherShabnam, id: 42, trackName: "Shabnam", duration: 226 };
+    const { client } = fakeClient({ search: (p) => ("q" in p ? [close] : []) });
+    const r = await findLyrics({ rawTitle: "Shabnam | Maanu", durationSec: 224 }, client);
+    expect(r.result?.id).toBe(42);
+  });
+
+  it("does not need corroboration when the video duration is unknown", async () => {
+    const sameTitle = { ...otherShabnam, trackName: "Shabnam" };
+    const { client } = fakeClient({ search: (p) => ("q" in p ? [sameTitle] : []) });
+    const r = await findLyrics({ rawTitle: "Shabnam | Maanu" }, client);
+    expect(r.result?.id).toBe(41);
+  });
+});
+
+describe("findLyrics: preferLatin", () => {
+  const devanagari = track({
+    id: 50,
+    trackName: "Kesariya",
+    artistName: "Arijit Singh",
+    duration: 268,
+    syncedLyrics: "[00:10.00]केसरिया तेरा इश्क़ है पिया\n[00:15.00]रंग जाऊँ जो मैं हाथ लगाऊँ",
+  });
+  const romanized = track({
+    id: 51,
+    trackName: "Kesariya",
+    artistName: "Arijit Singh",
+    duration: 268,
+    syncedLyrics:
+      "[00:10.00]Kesariya tera ishq hai piya\n[00:15.00]Rang jaaun jo main haath lagaaun",
+  });
+
+  it("is off by default", async () => {
+    const { client, calls } = fakeClient({ get: () => devanagari, search: () => [romanized] });
+    const r = await findLyrics(
+      { rawTitle: "Kesariya", artist: "Arijit Singh", durationSec: 268 },
+      client,
+    );
+    expect(r.result?.id).toBe(50);
+    expect(calls).toHaveLength(1);
+  });
+
+  it("swaps a Devanagari /api/get match for a romanized upload with one extra search", async () => {
+    const { client, calls } = fakeClient({
+      get: () => devanagari,
+      search: () => [devanagari, romanized],
+    });
+    const r = await findLyrics(
+      { rawTitle: "Kesariya", artist: "Arijit Singh", durationSec: 268 },
+      client,
+      { preferLatin: true },
+    );
+    expect(r).toMatchObject({ strategyUsed: "latin-alt", result: { id: 51 } });
+    expect(calls).toEqual(["get Kesariya / Arijit Singh", "search Kesariya / Arijit Singh"]);
+  });
+
+  it("reuses results of a search that already ran", async () => {
+    const { client, calls } = fakeClient({
+      search: (p) => ("q" in p ? [devanagari, romanized] : []),
+    });
+    const r = await findLyrics(
+      {
+        rawTitle: "Kesariya - Brahmastra | Ranbir | Alia",
+        channel: "Sony Music India",
+        durationSec: 268,
+      },
+      client,
+      { preferLatin: true },
+    );
+    expect(r.result?.id).toBe(51);
+    expect(calls).toEqual(["search q=Kesariya"]);
+  });
+
+  it("keeps the original when no romanized version scores well enough", async () => {
+    const farOff = { ...romanized, id: 52, duration: 400, artistName: "Cover Band" };
+    const { client } = fakeClient({ get: () => devanagari, search: () => [farOff] });
+    const r = await findLyrics(
+      { rawTitle: "Kesariya", artist: "Arijit Singh", durationSec: 268 },
+      client,
+      { preferLatin: true },
+    );
+    expect(r).toMatchObject({ strategyUsed: "get", result: { id: 50 } });
+  });
+
+  it("does nothing extra when the match is already in English letters", async () => {
+    const { client, calls } = fakeClient({ get: () => romanized });
+    const r = await findLyrics(
+      { rawTitle: "Kesariya", artist: "Arijit Singh", durationSec: 268 },
+      client,
+      { preferLatin: true },
+    );
+    expect(r.result?.id).toBe(51);
+    expect(calls).toHaveLength(1);
+  });
+
+  it("hasLatinLyrics ignores timestamps", () => {
+    expect(hasLatinLyrics(romanized)).toBe(true);
+    expect(hasLatinLyrics(devanagari)).toBe(false);
+  });
+});
+
+describe("findLyrics: real wrong matches from the cache", () => {
+  it("does not match the ghazal 'Qissa-E-Gham Mein Tera Naam' for a rap song 'Qissa'", async () => {
+    const ghazal = track({
+      id: 24186915,
+      trackName: "Qissa-E-Gham Mein Tera Naam",
+      artistName: "Mehdi Hassan",
+      duration: 214,
+    });
+    const { client } = fakeClient({ search: (p) => ("q" in p ? [ghazal] : []) });
+    const r = await findLyrics(
+      { rawTitle: "Qissa | Jami pe na sahi to aasman mein mil mujhe | Rap Song", durationSec: 214 },
+      client,
+    );
+    expect(r.result).toBeNull();
+  });
+
+  it("does not match 'Young Sachi' for 'Sachi'", async () => {
+    const other = track({
+      id: 15491180,
+      trackName: "Young Sachi",
+      artistName: "Young Sachi",
+      duration: 142,
+      syncedLyrics: null,
+    });
+    const { client } = fakeClient({ search: () => [other] });
+    const r = await findLyrics({ rawTitle: "Sachi | White Hill Beats", durationSec: 142 }, client);
+    expect(r.result).toBeNull();
   });
 });

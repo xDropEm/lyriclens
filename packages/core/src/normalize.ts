@@ -265,8 +265,8 @@ export function cleanTitle(rawTitle: string, channelName?: string): CleanedTitle
       } else {
         album ??= second;
         if (segments.length === 3 && third !== undefined && !third.includes(",")) {
+          // Often the singer, but sometimes an actor: a weak guess.
           artist = primaryArtist(third);
-          confidence = "medium";
         } else if (channelArtist !== undefined) {
           // A non-label uploader of an Indian-style title is often a production house.
           artist = channelArtist;

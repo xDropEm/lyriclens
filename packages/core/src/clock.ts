@@ -22,8 +22,15 @@ export interface ClockOptions {
   snapThresholdMs?: number;
 }
 
+export interface ClockUpdate {
+  /** initial = first snapshot; snap = jumped; smooth = blended in gradually. */
+  action: "initial" | "snap" | "smooth";
+  /** New snapshot's position minus what we were showing at `nowMs` (null on initial). */
+  driftMs: number | null;
+}
+
 export interface Clock {
-  update(snapshot: PlaybackSnapshot, nowMs: number): void;
+  update(snapshot: PlaybackSnapshot, nowMs: number): ClockUpdate;
   /** Estimated position, or null before the first snapshot. */
   estimatedPositionMs(nowMs: number): number | null;
   reset(): void;
@@ -63,24 +70,24 @@ export function createClock(options: ClockOptions = {}): Clock {
       const shown = estimate(nowMs);
       snapshot = next;
 
-      const snap =
-        prev === null ||
-        shown === null ||
-        prev.paused !== next.paused ||
-        prev.rate !== next.rate ||
-        next.paused;
-      if (snap) {
+      if (prev === null || shown === null) {
         residual = 0;
-        return;
+        return { action: "initial", driftMs: null };
       }
       const diff = rawPosition(next, nowMs) - shown;
-      if (Math.abs(diff) >= snapThresholdMs) {
+      const snap =
+        prev.paused !== next.paused ||
+        prev.rate !== next.rate ||
+        next.paused ||
+        Math.abs(diff) >= snapThresholdMs;
+      if (snap) {
         residual = 0;
-        return;
+        return { action: "snap", driftMs: diff };
       }
       // Start from where we were showing and blend into the new estimate.
       residual = -diff;
       residualAt = nowMs;
+      return { action: "smooth", driftMs: diff };
     },
 
     estimatedPositionMs: estimate,

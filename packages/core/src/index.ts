@@ -9,3 +9,7 @@ export * from "./nowPlaying.js";
 export * from "./clock.js";
 export * from "./sync.js";
 export * from "./overlay.js";
+export * from "./track.js";
+export * from "./lookup.js";
+export * from "./trackController.js";
+export * from "./romanize.js";

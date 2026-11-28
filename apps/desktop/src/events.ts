@@ -10,6 +10,8 @@ export const OverlayEvents = {
   settings: "overlay:settings",
   /** Rust → all: boolean */
   visibility: "overlay:visibility",
+  /** Rust (Ctrl+Alt+S) → overlay: align the first sung line with the current position */
+  syncFirstLine: "overlay:sync-first-line",
 } as const;
 
 export const Commands = {

@@ -203,7 +203,7 @@ const bollywood: Case[] = [
   [
     "Chaleya | Jawan | Arijit Singh",
     "T-Series",
-    { title: "Chaleya", album: "Jawan", artist: "Arijit Singh", confidence: "medium" },
+    { title: "Chaleya", album: "Jawan", artist: "Arijit Singh", confidence: "low" },
   ],
   [
     "Lyrical: Kesariya | Brahmastra | Arijit Singh",

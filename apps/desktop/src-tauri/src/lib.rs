@@ -1,3 +1,4 @@
+mod db;
 mod hotkeys;
 pub mod media_source;
 pub mod overlay;
@@ -48,6 +49,12 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(log_plugin())
         .plugin(tauri_plugin_store::Builder::default().build())
+        .plugin(tauri_plugin_http::init())
+        .plugin(
+            tauri_plugin_sql::Builder::default()
+                .add_migrations(db::DB_URL, db::migrations())
+                .build(),
+        )
         .plugin(hotkeys::plugin())
         .manage(NowPlayingState::default())
         .invoke_handler(tauri::generate_handler![

@@ -1,6 +1,7 @@
 import {
   useCallback,
   useEffect,
+  useMemo,
   useRef,
   useState,
   type CSSProperties,
@@ -11,10 +12,13 @@ import { emit, listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import {
   DEFAULT_OVERLAY_SETTINGS,
+  OFFSET_LIMIT_MS,
   createClock,
   currentLineIndex,
   formatOffset,
+  offsetForFirstLineNow,
   plainScrollFraction,
+  romanizeLyrics,
   type OverlayLyrics,
   type OverlaySettings,
   type PlaybackSnapshot,
@@ -42,7 +46,7 @@ const MANUAL_SCROLL_PAUSE_MS = 5_000;
 
 export function Overlay() {
   const [settings, setSettings] = useState<OverlaySettings>(DEFAULT_OVERLAY_SETTINGS);
-  const [lyrics, setLyrics] = useState<OverlayLyrics>({ kind: "searching", query: "" });
+  const [lyrics, setLyrics] = useState<OverlayLyrics>({ kind: "idle" });
   const [paused, setPaused] = useState(true);
   const [index, setIndex] = useState(-1);
   const [toast, setToast] = useState<string | null>(null);
@@ -103,6 +107,28 @@ export function Overlay() {
         manualScrollUntil.current = 0;
       }),
     );
+    // Ctrl+Alt+S: "the singing starts now" — shift lyrics so the first sung line is now.
+    keep(
+      listen(OverlayEvents.syncFirstLine, () => {
+        const current = lyricsRef.current;
+        const pos = clock.current.estimatedPositionMs(Date.now());
+        const offset =
+          current.kind === "synced" && pos !== null
+            ? offsetForFirstLineNow(current.lines, pos)
+            : null;
+        if (offset === null) {
+          showToast("Sync needs synced lyrics and playback");
+          return;
+        }
+        if (Math.abs(offset) > OFFSET_LIMIT_MS) {
+          showToast("Too far off to sync");
+          return;
+        }
+        invoke(Commands.updateOverlaySettings, { patch: { offsetMs: offset } }).catch(
+          console.error,
+        );
+      }),
+    );
     // Ask the control window for the current state (it may have started first).
     emit(OverlayEvents.ready).catch(console.error);
 
@@ -135,6 +161,11 @@ export function Overlay() {
     return () => cancelAnimationFrame(frame);
   }, []);
 
+  // Timings are unchanged by romanization, so the clock loop keeps using `lyrics`.
+  const shown = useMemo(
+    () => (settings.romanize ? romanizeLyrics(lyrics) : lyrics),
+    [lyrics, settings.romanize],
+  );
   const edit = settings.mode === "edit";
   const opacity = settings.backgroundOpacity;
   const vars = {
@@ -169,7 +200,7 @@ export function Overlay() {
 
       <div className="content">
         <Body
-          lyrics={lyrics}
+          lyrics={shown}
           index={index}
           settings={settings}
           plainRef={plainRef}
@@ -194,6 +225,11 @@ interface BodyProps {
 
 function Body({ lyrics, index, settings, plainRef, onManualScroll }: BodyProps) {
   switch (lyrics.kind) {
+    case "idle":
+      // Nothing playing: keep the overlay empty (fully transparent apart from its background).
+      return null;
+    case "error":
+      return <Status main="Couldn’t load lyrics" sub={lyrics.message} />;
     case "searching":
       return (
         <Status

@@ -134,3 +134,23 @@ describe("createClock", () => {
     expect(c.estimatedPositionMs(1_000)).toBe(1_200);
   });
 });
+
+describe("createClock update result", () => {
+  it("reports initial, smooth and snap with drift", () => {
+    const c = createClock();
+    expect(c.update(playing(0, 0), 0)).toEqual({ action: "initial", driftMs: null });
+    expect(c.update(playing(1_120, 1_000), 1_000)).toEqual({ action: "smooth", driftMs: 120 });
+    const seek = c.update(playing(60_000, 2_000), 2_000);
+    expect(seek.action).toBe("snap");
+    // the earlier +120 ms correction is fully blended in by t=2000, so we showed 2120
+    expect(seek.driftMs).toBe(60_000 - 2_120);
+  });
+
+  it("reports pause as a snap", () => {
+    const c = createClock();
+    c.update(playing(0, 0), 0);
+    expect(c.update({ positionMs: 1_000, atMs: 1_000, rate: 1, paused: true }, 1_000).action).toBe(
+      "snap",
+    );
+  });
+});

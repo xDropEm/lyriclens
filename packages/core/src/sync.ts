@@ -55,3 +55,25 @@ export function lineFontScale(text: string): number {
   if (n <= 80) return 0.85;
   return 0.75;
 }
+
+/**
+ * Offset that makes the first sung (non-empty) line start exactly at `positionMs`: the
+ * "the singing starts now" action for videos with an intro the LRC does not have.
+ * Null when there is no sung line.
+ */
+export function offsetForFirstLineNow(
+  lines: readonly LrcLine[],
+  positionMs: number,
+): number | null {
+  const first = lines.find((l) => l.text.trim() !== "");
+  return first ? Math.round(positionMs - first.timeMs) : null;
+}
+
+/**
+ * Seconds the video is longer than the matched lyrics track (positive) or shorter
+ * (negative); null when either duration is unknown.
+ */
+export function durationGapSec(videoSec: number | null, lyricsSec: number | null): number | null {
+  if (videoSec === null || lyricsSec === null || videoSec <= 0 || lyricsSec <= 0) return null;
+  return Math.round(videoSec - lyricsSec);
+}

@@ -7,6 +7,8 @@ import {
   ratio,
   scoreCandidate,
   tokenSetRatio,
+  contextOverlap,
+  titleSimilarity,
   type LrclibTrack,
 } from "./match.js";
 
@@ -209,5 +211,53 @@ describe("pickBest", () => {
       }),
     ];
     expect(pickBest({ title: "Kesariya", durationSec: 268 }, candidates)?.id).toBe(11);
+  });
+});
+
+describe("contextOverlap", () => {
+  const candidate = track({
+    trackName: "Diwanay Dil | Coke Studio Nu.WAV · Talha Anjum · Sabaat Batin · Jokhay",
+    artistName: "SHRAvity",
+    albumName: "",
+  });
+
+  it("counts shared words outside the song title", () => {
+    const n = contextOverlap(
+      "Diwanay Dil | Coke Studio Nu.WAV | Young Stunners x Sabaat Batin x Jokhay",
+      "Diwanay Dil",
+      candidate,
+    );
+    // coke, studio, nu, wav, sabaat, batin, jokhay
+    expect(n).toBe(7);
+  });
+
+  it("ignores the title's own words and common noise words", () => {
+    expect(contextOverlap("Diwanay Dil (Official Video) Lyrics", "Diwanay Dil", candidate)).toBe(0);
+  });
+
+  it("is 0 for unrelated context", () => {
+    expect(contextOverlap("Shabnam | Maanu", "Shabnam", candidate)).toBe(0);
+  });
+});
+
+describe("titleSimilarity", () => {
+  it("is 1 for decorated LRCLIB names of the same song", () => {
+    expect(titleSimilarity("Kesariya", 'Kesariya (From "Brahmastra")')).toBe(1);
+    expect(titleSimilarity("Tum Hi Ho", "Tum Hi Ho (Aashiqui 2)")).toBe(1);
+    expect(
+      titleSimilarity("Diwanay Dil", "Diwanay Dil | Coke Studio Nu.WAV · Talha Anjum · Jokhay"),
+    ).toBe(1);
+  });
+
+  it("stays high for spelling variants", () => {
+    expect(titleSimilarity("Raataan Lambiyan", "Raatan Lambiyan")).toBeGreaterThan(0.9);
+  });
+
+  it("is low when the candidate only contains the title word", () => {
+    expect(titleSimilarity("Qissa", "Qissa-E-Gham Mein Tera Naam")).toBeLessThan(0.75);
+    expect(titleSimilarity("Sachi", "Young Sachi")).toBeLessThan(0.75);
+    expect(titleSimilarity("Shabnam", "Chand Tare Phool Shabnam Tumse Acha Kaun Hai")).toBeLessThan(
+      0.75,
+    );
   });
 });

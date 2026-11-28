@@ -163,10 +163,24 @@ export function OverlaySettingsForm() {
             onChange={(e) => update({ backgroundOpacity: Number(e.target.value) })}
           />
         </label>
+        <label className="inline">
+          <span>
+            <input
+              type="checkbox"
+              checked={settings.romanize}
+              onChange={(e) => update({ romanize: e.target.checked })}
+            />{" "}
+            Show lyrics in English letters
+          </span>
+          <span className="muted">
+            Prefers romanized uploads; Hindi is converted, Urdu shown as written if no romanized
+            version exists
+          </span>
+        </label>
       </div>
       <p className="muted">
         Hotkeys: Ctrl+Alt+L show/hide · Ctrl+Alt+E lock/edit · Ctrl+Alt+↑/↓ offset ±{OFFSET_STEP_MS}{" "}
-        ms · Ctrl+Alt+0 reset offset
+        ms · Ctrl+Alt+Shift+↑/↓ ±5 s · Ctrl+Alt+S singing starts now · Ctrl+Alt+0 reset offset
       </p>
     </section>
   );

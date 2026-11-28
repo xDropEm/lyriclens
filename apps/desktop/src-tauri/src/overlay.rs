@@ -31,7 +31,9 @@ const MIN_SIZE: u32 = 120;
 const GEOMETRY_SAVE_DELAY: Duration = Duration::from_millis(500);
 const TOPMOST_REASSERT: Duration = Duration::from_secs(2);
 pub const OFFSET_STEP_MS: i64 = 250;
-const OFFSET_LIMIT_MS: i64 = 60_000;
+pub const OFFSET_COARSE_STEP_MS: i64 = 5_000;
+/// Wide enough for music videos with long spoken / instrumental intros.
+const OFFSET_LIMIT_MS: i64 = 300_000;
 
 // ---------------------------------------------------------------------------
 // Settings
@@ -60,6 +62,8 @@ pub struct OverlaySettings {
     pub text_color: String,
     pub highlight_color: String,
     pub background_opacity: f64,
+    /// Show lyrics in English letters (romanized LRCLIB uploads / transliteration).
+    pub romanize: bool,
 }
 
 impl Default for OverlaySettings {
@@ -74,6 +78,7 @@ impl Default for OverlaySettings {
             text_color: "#ffffff".into(),
             highlight_color: "#ffd54a".into(),
             background_opacity: 0.35,
+            romanize: true,
         }
     }
 }
@@ -499,6 +504,7 @@ mod tests {
         assert_eq!(v["linesBefore"], 1);
         assert_eq!(v["highlightColor"], "#ffd54a");
         assert_eq!(v["backgroundOpacity"], 0.35);
+        assert_eq!(v["romanize"], true);
     }
 
     #[test]
@@ -512,7 +518,7 @@ mod tests {
             ..OverlaySettings::default()
         }
         .sanitized();
-        assert_eq!(s.offset_ms, 60_000);
+        assert_eq!(s.offset_ms, 300_000);
         assert_eq!(s.lines_before, 2);
         assert_eq!(s.lines_after, 2);
         assert_eq!(s.font_size_px, 96.0);
@@ -566,6 +572,8 @@ mod tests {
             serde_json::from_value(json!({ "offsetMs": 250 })).unwrap_or_default();
         assert_eq!(s.offset_ms, 250);
         assert_eq!(s.lines_after, 1);
+        // settings saved before `romanize` existed default to romanizing
+        assert!(s.romanize);
     }
 
     const WORK: Rect = Rect {

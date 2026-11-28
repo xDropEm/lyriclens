@@ -9,7 +9,8 @@ const HEARTBEAT_MS = 1_000;
 const JITTER_MS = 150;
 const RATES = [0.75, 1, 1.25, 1.5];
 
-type SourceKind = OverlayLyrics["kind"];
+/** The lyrics states the simulator can produce (not idle/error, which come from the engine). */
+type SourceKind = Exclude<OverlayLyrics["kind"], "idle" | "error">;
 const SOURCES: { kind: SourceKind; label: string }[] = [
   { kind: "synced", label: "Synced sample" },
   { kind: "plain", label: "Plain sample" },

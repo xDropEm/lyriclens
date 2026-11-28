@@ -104,3 +104,32 @@ body {
 .mono {
   font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
 }
+
+.kv {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 0.9rem;
+}
+
+.kv th,
+.kv td {
+  text-align: left;
+  vertical-align: top;
+  padding: 4px 8px;
+  border-bottom: 1px solid color-mix(in srgb, currentColor 12%, transparent);
+}
+
+.kv th {
+  width: 34%;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+details.panel > summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.grid label.inline {
+  grid-column: 1 / -1;
+}
