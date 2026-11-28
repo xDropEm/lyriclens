@@ -30,3 +30,24 @@ Record of stack and architecture decisions. Update this file whenever a decision
 TypeScript 7 (native compiler) does not yet ship a JS compiler API, which tsup's d.ts
 generation (rollup-plugin-dts) and `typescript-eslint` both require. All workspaces pin
 `typescript@^6` until those tools support TS 7.
+
+## 2026-11-28 — Lyrics core design (`packages/core`)
+
+- Core is pure TypeScript (no Tauri, DOM or Node APIs) so the desktop app and the browser
+  extension can share it and everything is unit-testable.
+- The LRCLIB client takes an injected `fetch` (`FetchLike`), so the desktop passes
+  `@tauri-apps/plugin-http`'s fetch, the extension passes `fetch`, and tests pass a mock.
+  It sends `User-Agent: LyricLens/0.1 (https://github.com/xDropEm/lyriclens)`, times out
+  after 8 s, maps 404 to `null` and throws `LrclibError` (`http` / `timeout` / `network` /
+  `invalid-response`) otherwise. Browsers ignore a custom `User-Agent` on `fetch`; if the
+  extension ever calls LRCLIB directly, consider LRCLIB's `Lrclib-Client` header instead.
+- Lookup order (`findLyrics`): page clean metadata → `/api/get` with cleaned title + artist
+  → `/api/search` track + artist → `/api/search?q=title` scored on title + duration → best
+  plain-lyrics record. Errors in one step do not stop later steps; if every request
+  failed the first error is rethrown (offline ≠ not found).
+- Match scoring: token-set ratio on normalised strings; weights title 0.5 / artist 0.3 /
+  duration 0.2 (no artist: 0.65 / 0.35); duration full within 2 s, zero at 15 s; ×0.9 for
+  plain-only, ×0.85 instrumental, 0 for no lyrics. Default `minScore` 0.6.
+- Title cleanup is heuristic. Label channels are listed in `labels.ts` with a
+  `titleOrder`: Indian film labels write `Song - Film`, Western labels `Artist - Song`.
+  Topic channels (`Artist - Topic`) and `…VEVO` channels are trusted artists.

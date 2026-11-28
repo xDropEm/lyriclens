@@ -14,3 +14,8 @@ body {
   justify-content: center;
   min-height: 100vh;
 }
+
+.muted {
+  opacity: 0.6;
+  font-size: 0.85rem;
+}
