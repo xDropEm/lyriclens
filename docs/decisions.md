@@ -74,3 +74,39 @@ generation (rollup-plugin-dts) and `typescript-eslint` both require. All workspa
 - Logging: `log` + `tauri-plugin-log` (Info; Debug for `lyriclens_lib` in debug builds).
 - Position estimation between updates is shared logic in `@lyriclens/core`
   (`estimatePositionMs`).
+
+## 2026-11-28 — Lyrics overlay window
+
+- A second window `overlay` is created from Rust (`src/overlay.rs`): transparent, undecorated,
+  always on top, skip taskbar, resizable, no shadow, and **`focusable(false)`**
+  (WS_EX_NOACTIVATE) so it never takes focus from the browser, even when clicked in edit mode.
+  Both windows load `index.html`; `main.tsx` renders the overlay UI when the window label is
+  `overlay`. The main window stays the control/debug window, and closing it quits the app.
+- Modes: `locked` = click-through (`set_ignore_cursor_events(true)`); `edit` = cursor events,
+  dashed border, drag handle (`data-tauri-drag-region`) and edge/corner resize handles
+  (`startResizeDragging`).
+- Default placement: 900×200 logical px, bottom centre of the primary monitor's **work area**
+  (which already excludes the taskbar), 24 px margin. Saved geometry is reused only if its
+  centre is still on some monitor.
+- Rust owns `OverlaySettings` (mode, offset, lines before/after, font, colours, background
+  opacity). They are sanitised, persisted with `tauri-plugin-store` (`overlay.json`, with
+  geometry and visibility), and broadcast as `overlay:settings`. The frontend changes them
+  only via `update_overlay_settings`.
+- Events: `overlay:playback` (PlaybackSnapshot) and `overlay:lyrics` (OverlayLyrics) from the
+  control side, `overlay:ready` from the overlay (the control side then re-sends its state),
+  and `overlay:settings` / `overlay:visibility` from Rust. Today the simulated player in the
+  main window drives playback and lyrics; real playback will feed the same events.
+- Sync: `createClock()` in core extrapolates snapshots. Corrections under 300 ms are blended
+  in linearly over 500 ms; seeks, pause/resume and rate changes snap. The line is
+  `lineAt(position − offset)` (positive offset = lyrics later). The overlay runs a
+  `requestAnimationFrame` loop but only re-renders when the line index changes. Line
+  transitions animate only `transform`/`opacity`.
+- Global hotkeys (`tauri-plugin-global-shortcut`): Ctrl+Alt+L show/hide, Ctrl+Alt+E
+  lock/edit, Ctrl+Alt+Up/Down offset ±250 ms, Ctrl+Alt+0 reset. A shortcut taken by another
+  app is logged and skipped. On some keyboard layouts Ctrl+Alt acts as AltGr, so these may
+  need to become configurable.
+- **Fullscreen:** browser fullscreen (F11, the YouTube fullscreen button) is a borderless
+  window, not exclusive fullscreen, so a topmost window stays above it. Because an activated
+  fullscreen window can be raised within the topmost band, the overlay re-asserts topmost every
+  2 s while visible. **Limitation:** apps in true exclusive fullscreen (some games / D3D apps)
+  bypass desktop composition, and no normal window (this overlay included) can draw over them.
