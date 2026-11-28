@@ -1,0 +1,1 @@
+# Extension ↔ Desktop Protocol
