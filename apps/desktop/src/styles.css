@@ -19,3 +19,34 @@ body {
   opacity: 0.6;
   font-size: 0.85rem;
 }
+
+.debug-panel {
+  min-width: 480px;
+}
+
+.debug-panel table {
+  border-collapse: collapse;
+  width: 100%;
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  font-size: 0.85rem;
+}
+
+.debug-panel th,
+.debug-panel td {
+  text-align: left;
+  padding: 4px 8px;
+  border-bottom: 1px solid color-mix(in srgb, currentColor 15%, transparent);
+}
+
+.debug-panel th {
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.debug-panel tr.highlight td {
+  font-weight: 700;
+}
+
+.error {
+  color: #d33;
+}

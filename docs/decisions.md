@@ -51,3 +51,26 @@ generation (rollup-plugin-dts) and `typescript-eslint` both require. All workspa
 - Title cleanup is heuristic. Label channels are listed in `labels.ts` with a
   `titleOrder`: Indian film labels write `Song - Film`, Western labels `Artist - Song`.
   Topic channels (`Artist - Topic`) and `…VEVO` channels are trusted artists.
+
+## 2026-11-28 — Windows media session reader
+
+- Now-playing detection on Windows uses the official `Windows.Media.Control`
+  (GlobalSystemMediaTransportControls) API through the `windows` crate, pinned to the
+  0.62 line already pulled in by Tauri (features `Foundation`, `Foundation_Collections`,
+  `Media_Control`, `Win32_System_WinRT`).
+- A dedicated `media-source` thread joins the multi-threaded WinRT apartment
+  (`RoInitialize(RO_INIT_MULTITHREADED)`). It tracks **all** sessions (`GetSessions`), not
+  just `GetCurrentSession`, and subscribes to `SessionsChanged` plus each session's
+  `MediaPropertiesChanged` / `TimelinePropertiesChanged` / `PlaybackInfoChanged`. Handlers
+  only signal the worker; handlers are removed when a session disappears. The active session
+  is also polled every 1 s because browsers debounce timeline updates.
+- Active session: the one that is playing; if several, the one that most recently started
+  playing; if none, the most recently active one (`media_source::select_active`, pure and
+  unit-tested).
+- Updates go through a tokio channel to the Tauri side, which emits `now-playing` (payload
+  `NowPlaying` or `null` when no session remains; identical payloads are not re-sent) and
+  serves `get_now_playing`. If the API is unavailable, an error is logged once and nothing is
+  emitted.
+- Logging: `log` + `tauri-plugin-log` (Info; Debug for `lyriclens_lib` in debug builds).
+- Position estimation between updates is shared logic in `@lyriclens/core`
+  (`estimatePositionMs`).
