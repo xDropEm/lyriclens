@@ -17,8 +17,8 @@ export function PairingBanner() {
   useEffect(() => {
     let disposed = false;
     const unlisteners: (() => void)[] = [];
-    const keep = (p: Promise<() => void>) =>
-      p.then((u) => (disposed ? u() : unlisteners.push(u))).catch(console.error);
+    const keep = (p: Promise<() => void>): void =>
+      void p.then((u) => (disposed ? u() : unlisteners.push(u))).catch(console.error);
 
     // Requests that arrived before this window loaded.
     invoke<PairingRequest[]>(ExtensionCommands.pairings)

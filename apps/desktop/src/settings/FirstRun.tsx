@@ -18,10 +18,10 @@ function usePairing(): { status: ExtensionStatus | null; paired: number } {
   useEffect(() => {
     let disposed = false;
     const unlisteners: (() => void)[] = [];
-    const keep = (p: Promise<() => void>) =>
-      p.then((u) => (disposed ? u() : unlisteners.push(u))).catch(console.error);
-    const refresh = () =>
-      invoke<ExtensionSummary[]>(ExtensionCommands.list)
+    const keep = (p: Promise<() => void>): void =>
+      void p.then((u) => (disposed ? u() : unlisteners.push(u))).catch(console.error);
+    const refresh = (): void =>
+      void invoke<ExtensionSummary[]>(ExtensionCommands.list)
         .then((l) => !disposed && setPaired(l.length))
         .catch(console.error);
 

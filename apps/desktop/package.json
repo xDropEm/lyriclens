@@ -1,17 +1,18 @@
 {
   "name": "@lyriclens/desktop",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "private": true,
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && vite build",
+    "build": "tauri build --target x86_64-pc-windows-msvc --bundles nsis && node scripts/copy-installer.ts",
     "preview": "vite preview",
     "tauri": "tauri",
     "typecheck": "tsc --noEmit",
     "test": "echo \"no desktop frontend tests yet\"",
     "fake-extension": "node scripts/fake-extension.ts",
-    "icons": "tauri icon src-tauri/icons/icon.svg -o src-tauri/icons && node -e \"for (const d of ['android','ios']) require('fs').rmSync('src-tauri/icons/'+d,{recursive:true,force:true})\""
+    "icons": "tauri icon src-tauri/icons/icon.svg -o src-tauri/icons && node -e \"for (const d of ['android','ios']) require('fs').rmSync('src-tauri/icons/'+d,{recursive:true,force:true})\"",
+    "build:web": "tsc --noEmit && vite build"
   },
   "dependencies": {
     "@lyriclens/core": "workspace:*",

@@ -74,8 +74,8 @@ export function Overlay() {
   useEffect(() => {
     let disposed = false;
     const unlisteners: (() => void)[] = [];
-    const keep = (p: Promise<() => void>) =>
-      p.then((u) => (disposed ? u() : unlisteners.push(u))).catch(console.error);
+    const keep = (p: Promise<() => void>): void =>
+      void p.then((u) => (disposed ? u() : unlisteners.push(u))).catch(console.error);
 
     invoke<OverlaySettings>(Commands.getOverlaySettings)
       .then((s) => {

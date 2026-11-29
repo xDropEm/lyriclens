@@ -74,7 +74,7 @@ fn log_plugin() -> tauri::plugin::TauriPlugin<tauri::Wry> {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
+    let result = tauri::Builder::default()
         .plugin(log_plugin())
         .plugin(tauri_plugin_store::Builder::default().build())
         .plugin(tauri_plugin_http::init())
@@ -84,10 +84,12 @@ pub fn run() {
                 .build(),
         )
         .plugin(hotkeys::plugin())
-        .plugin(tauri_plugin_autostart::init(
-            tauri_plugin_autostart::MacosLauncher::LaunchAgent,
-            None,
-        ))
+        // The Run entry is named explicitly: the NSIS uninstall hook removes it by name.
+        .plugin(
+            tauri_plugin_autostart::Builder::new()
+                .app_name("LyricLens")
+                .build(),
+        )
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .manage(NowPlayingState::default())
@@ -168,6 +170,11 @@ pub fn run() {
             }
             Ok(())
         })
-        .run(tauri::generate_context!())
-        .expect("error while running LyricLens");
+        .run(tauri::generate_context!());
+    // Start-up failed (e.g. WebView2 missing or broken): log and exit instead of panicking.
+    if let Err(e) = result {
+        log::error!("LyricLens failed to start: {e}");
+        eprintln!("LyricLens failed to start: {e}");
+        std::process::exit(1);
+    }
 }

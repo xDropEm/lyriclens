@@ -8,7 +8,8 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
-    "icons": "pnpm --filter @lyriclens/desktop exec tauri icon ../extension/icons/icon.svg --png 16,32,48,128 -o ../extension/public/icons"
+    "icons": "pnpm --filter @lyriclens/desktop exec tauri icon ../extension/icons/icon.svg --png 16,32,48,128 -o ../extension/public/icons",
+    "package": "node scripts/package.ts"
   },
   "dependencies": {
     "@lyriclens/core": "workspace:*"

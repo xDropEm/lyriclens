@@ -14,6 +14,24 @@ export default tseslint.config(
       "@typescript-eslint/no-explicit-any": "error",
     },
   },
+  // Type-aware promise checks for app code: every promise is awaited, returned, caught or
+  // explicitly voided, and none is passed where a void callback is expected.
+  {
+    files: [
+      "packages/core/src/**/*.ts",
+      "apps/desktop/src/**/*.{ts,tsx}",
+      "apps/extension/src/**/*.ts",
+    ],
+    ignores: ["**/*.test.ts"],
+    languageOptions: { parserOptions: { projectService: true } },
+    rules: {
+      "@typescript-eslint/no-floating-promises": "error",
+      "@typescript-eslint/no-misused-promises": [
+        "error",
+        { checksVoidReturn: { attributes: false } },
+      ],
+    },
+  },
   {
     files: ["apps/desktop/src/**/*.{ts,tsx}"],
     languageOptions: { globals: globals.browser },
@@ -24,7 +42,12 @@ export default tseslint.config(
     },
   },
   {
-    files: ["**/*.config.{js,ts}", "apps/desktop/scripts/**/*.ts", "apps/extension/build.ts"],
+    files: [
+      "**/*.config.{js,ts}",
+      "apps/desktop/scripts/**/*.ts",
+      "apps/extension/build.ts",
+      "apps/extension/scripts/**/*.ts",
+    ],
     languageOptions: { globals: globals.node },
   },
   {

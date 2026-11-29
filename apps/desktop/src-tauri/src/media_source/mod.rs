@@ -123,10 +123,12 @@ pub fn select_active_filtered(sessions: &[SessionSnapshot], filter: &MediaFilter
     if !filter.enabled {
         return None;
     }
-    let allowed: Vec<usize> = (0..sessions.len())
-        .filter(|&i| !is_ignored(&sessions[i].now_playing.source_app_id, &filter.ignored_apps))
-        .collect();
-    let subset: Vec<SessionSnapshot> = allowed.iter().map(|&i| sessions[i].clone()).collect();
+    let (allowed, subset): (Vec<usize>, Vec<SessionSnapshot>) = sessions
+        .iter()
+        .enumerate()
+        .filter(|(_, s)| !is_ignored(&s.now_playing.source_app_id, &filter.ignored_apps))
+        .map(|(i, s)| (i, s.clone()))
+        .unzip();
     select_active(&subset).and_then(|j| allowed.get(j).copied())
 }
 

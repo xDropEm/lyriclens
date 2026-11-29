@@ -8,12 +8,13 @@
   },
   "scripts": {
     "dev": "pnpm --filter @lyriclens/core build && pnpm --filter @lyriclens/desktop tauri dev",
-    "build": "pnpm -r --workspace-concurrency=1 build",
+    "build": "pnpm -r --workspace-concurrency=1 build && pnpm --filter @lyriclens/extension package",
     "test": "pnpm -r test",
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "typecheck": "pnpm --filter @lyriclens/core build && pnpm -r typecheck"
+    "typecheck": "pnpm --filter @lyriclens/core build && pnpm -r typecheck",
+    "package:extension": "pnpm --filter @lyriclens/core build && pnpm --filter @lyriclens/extension package"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

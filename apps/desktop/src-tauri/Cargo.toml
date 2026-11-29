@@ -1,6 +1,6 @@
 [package]
 name = "lyriclens"
-version = "0.0.0"
+version = "0.1.0"
 description = "Time-synced lyrics overlay for the song currently playing"
 edition = "2021"
 publish = false

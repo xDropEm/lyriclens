@@ -316,3 +316,33 @@ channel)`. Other apps (Spotify…) already report clean metadata, so findLyrics 
   `src-tauri/icons/icon.svg`, the same artwork as the extension.
 - Not done: a single-instance guard. Launching LyricLens twice gives two tray icons, and
   the second instance's extension server takes the next port.
+
+## 2026-11-29 — Release packaging, CI and robustness review
+
+- **Installer**: NSIS only (`bundle.targets = ["nsis"]`), x64
+  (`--target x86_64-pc-windows-msvc`), per-user (`installMode: currentUser`, no admin
+  prompt), publisher "Sumit", version 0.1.0 in tauri.conf.json, Cargo.toml and
+  package.json. WebView2 uses `embedBootstrapper` (silent): about 1.8 MB more, and no
+  separate download step for the installer itself. A pre-uninstall hook
+  (`src-tauri/windows/installer-hooks.nsh`) removes the autostart Run entry, whose name
+  is fixed to "LyricLens" in `lib.rs`. The Tauri uninstaller already closes a running
+  LyricLens. No MSI: it is per-machine by nature and adds nothing for v1.
+- **Code signing** is out of scope. Unsigned installers trigger SmartScreen ("Windows
+  protected your PC" → More info → Run anyway); README and release notes say so.
+- **`pnpm build`** = every workspace's `build` (core → extension → `tauri build`), then
+  `pnpm --filter @lyriclens/extension package`. Both artifacts land in `release/`
+  (gitignored). The desktop's web build is `build:web`, and tauri.conf's
+  `beforeBuildCommand` uses it, so `tauri build` does not call itself.
+- **Extension zip**: `scripts/package.ts` builds and zips `dist/` with a small
+  dependency-free ZIP writer (`scripts/zip.ts`: deflate + CRC-32 from `node:zlib`,
+  fixed timestamps, so the output is reproducible; tested). The zip name comes from
+  manifest.json's version.
+- **CI** (`.github/workflows/ci.yml`, windows-latest): lint, format, typecheck, Vitest,
+  cargo fmt / clippy `-D warnings` / test on every push and PR. On a `v*` tag it checks
+  that the tag matches both versions, runs `pnpm build` and publishes `release/*` with
+  `gh release create`, so no third-party release action is needed.
+- **Lint**: type-aware `no-floating-promises` / `no-misused-promises` for all app code
+  (core, desktop, extension), so an unhandled promise fails CI.
+- **No network polling**: LRCLIB is only called when a track changes (one lookup, cached,
+  "not found" retried after 7 days) or when the user searches. The extension only talks
+  to `127.0.0.1`; while the desktop app is off it retries there with 1/2/5/10 s backoff.

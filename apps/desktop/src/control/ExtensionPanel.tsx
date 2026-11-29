@@ -36,10 +36,10 @@ export function ExtensionPanel() {
   useEffect(() => {
     let disposed = false;
     const unlisteners: (() => void)[] = [];
-    const keep = (p: Promise<() => void>) =>
-      p.then((u) => (disposed ? u() : unlisteners.push(u))).catch(console.error);
-    const refreshList = () =>
-      invoke<ExtensionSummary[]>(ExtensionCommands.list)
+    const keep = (p: Promise<() => void>): void =>
+      void p.then((u) => (disposed ? u() : unlisteners.push(u))).catch(console.error);
+    const refreshList = (): void =>
+      void invoke<ExtensionSummary[]>(ExtensionCommands.list)
         .then((l) => !disposed && setExtensions(l))
         .catch(console.error);
 

@@ -165,14 +165,20 @@ function attach(socket: WebSocket, port: number): void {
   };
 
   startKeepalive();
-  void getToken().then((token) =>
-    sendJson({
-      type: "hello",
-      protocolVersion: PROTOCOL_VERSION,
-      token,
-      extVersion: chrome.runtime.getManifest().version,
-    }),
-  );
+  getToken()
+    .then((token) =>
+      sendJson({
+        type: "hello",
+        protocolVersion: PROTOCOL_VERSION,
+        token,
+        extVersion: chrome.runtime.getManifest().version,
+      }),
+    )
+    .catch((err: unknown) => {
+      // Without a token we cannot pair: close, and the close handler retries later.
+      setSnap({ error: `Could not read the pairing token: ${String(err)}` });
+      socket.close();
+    });
 }
 
 async function connect(): Promise<void> {
@@ -193,6 +199,10 @@ async function connect(): Promise<void> {
       port: null,
       error: "Desktop app not running (nothing on ports 48765–48770).",
     });
+    scheduleReconnect();
+  } catch (err) {
+    // e.g. extension storage failed: report it and keep retrying instead of giving up.
+    setSnap({ state: "offline", port: null, error: `Connecting failed: ${String(err)}` });
     scheduleReconnect();
   } finally {
     connecting = false;
@@ -256,4 +266,4 @@ chrome.runtime.onMessage.addListener((message: unknown, sender, sendResponse) =>
 });
 
 setInterval(removeGoneTabs, 5_000);
-void restoreTabs().then(() => connect());
+void restoreTabs().then(() => connect()); // both handle their own errors
