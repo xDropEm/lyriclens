@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>LyricLens</title>
+    <link rel="stylesheet" href="./popup.css" />
+  </head>
+  <body>
+    <header>
+      <img src="/icons/32x32.png" alt="" width="20" height="20" />
+      <h1>LyricLens</h1>
+    </header>
+    <section class="status" id="status">
+      <span class="dot"></span>
+      <span id="status-text">Starting…</span>
+    </section>
+    <p class="detail" id="status-detail"></p>
+    <section id="tabs"></section>
+    <footer>
+      <button id="reconnect" type="button">Reconnect</button>
+      <span class="muted" id="port"></span>
+    </footer>
+    <script type="module" src="./popup.ts"></script>
+  </body>
+</html>

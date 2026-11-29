@@ -1,0 +1,20 @@
+{
+  "currentVideoEndpoint": { "watchEndpoint": { "videoId": "dQw4w9WgXcQ" } },
+  "engagementPanels": [
+    {
+      "engagementPanelSectionListRenderer": {
+        "content": {
+          "structuredDescriptionContentRenderer": {
+            "items": [
+              {
+                "videoDescriptionHeaderRenderer": {
+                  "title": { "runs": [{ "text": "A vlog without music credits" }] }
+                }
+              }
+            ]
+          }
+        }
+      }
+    }
+  ]
+}

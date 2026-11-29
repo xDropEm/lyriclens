@@ -25,3 +25,6 @@ apps/desktop/src-tauri/gen/schemas/
 .idea/
 .DS_Store
 Thumbs.db
+
+# Fake extension test client token
+apps/desktop/scripts/.fake-extension-token

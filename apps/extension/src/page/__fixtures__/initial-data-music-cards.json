@@ -1,0 +1,66 @@
+{
+  "currentVideoEndpoint": {
+    "clickTrackingParams": "x",
+    "watchEndpoint": { "videoId": "BddP6PYo2gs" }
+  },
+  "engagementPanels": [
+    {
+      "engagementPanelSectionListRenderer": {
+        "panelIdentifier": "engagement-panel-comments-section",
+        "content": { "sectionListRenderer": { "contents": [] } }
+      }
+    },
+    {
+      "engagementPanelSectionListRenderer": {
+        "panelIdentifier": "engagement-panel-structured-description",
+        "content": {
+          "structuredDescriptionContentRenderer": {
+            "items": [
+              {
+                "videoDescriptionHeaderRenderer": {
+                  "title": {
+                    "runs": [{ "text": "Kesariya - Brahmāstra | Ranbir Kapoor | Alia Bhatt" }]
+                  },
+                  "channel": { "simpleText": "Sony Music India" }
+                }
+              },
+              {
+                "horizontalCardListRenderer": {
+                  "header": {
+                    "richListHeaderRenderer": { "title": { "simpleText": "Featured places" } }
+                  },
+                  "cards": [
+                    {
+                      "videoAttributeViewModel": {
+                        "title": "Varanasi",
+                        "subtitle": "Uttar Pradesh, India"
+                      }
+                    }
+                  ]
+                }
+              },
+              {
+                "horizontalCardListRenderer": {
+                  "header": {
+                    "richListHeaderRenderer": { "title": { "simpleText": "Music" } }
+                  },
+                  "cards": [
+                    {
+                      "videoAttributeViewModel": {
+                        "image": { "sources": [{ "url": "https://i.ytimg.com/vi/x/default.jpg" }] },
+                        "title": "Kesariya (From \"Brahmastra\")",
+                        "subtitle": "Pritam, Arijit Singh, Amitabh Bhattacharya",
+                        "secondarySubtitle": { "content": "Kesariya (From \"Brahmastra\")" },
+                        "orientation": "VIDEO_ATTRIBUTE_ORIENTATION_HORIZONTAL"
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      }
+    }
+  ]
+}

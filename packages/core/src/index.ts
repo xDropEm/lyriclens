@@ -13,3 +13,6 @@ export * from "./track.js";
 export * from "./lookup.js";
 export * from "./trackController.js";
 export * from "./romanize.js";
+export * from "./source.js";
+export * from "./appSettings.js";
+export * from "./corrections.js";

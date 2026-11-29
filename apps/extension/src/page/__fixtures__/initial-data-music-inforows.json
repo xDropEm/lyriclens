@@ -1,0 +1,60 @@
+{
+  "currentVideoEndpoint": { "watchEndpoint": { "videoId": "kJQP7kiw5Fk" } },
+  "engagementPanels": [
+    {
+      "engagementPanelSectionListRenderer": {
+        "content": {
+          "structuredDescriptionContentRenderer": {
+            "items": [
+              {
+                "videoDescriptionMusicSectionRenderer": {
+                  "sectionTitle": { "simpleText": "Music" },
+                  "carouselLockups": [
+                    {
+                      "carouselLockupRenderer": {
+                        "infoRows": [
+                          {
+                            "infoRowRenderer": {
+                              "title": { "simpleText": "SONG" },
+                              "defaultMetadata": { "simpleText": "Despacito" }
+                            }
+                          },
+                          {
+                            "infoRowRenderer": {
+                              "title": { "simpleText": "ARTIST" },
+                              "defaultMetadata": {
+                                "runs": [
+                                  { "text": "Luis Fonsi" },
+                                  { "text": ", " },
+                                  { "text": "Daddy Yankee" }
+                                ]
+                              }
+                            }
+                          },
+                          {
+                            "infoRowRenderer": {
+                              "title": { "simpleText": "ALBUM" },
+                              "expandedMetadata": { "simpleText": "VIDA" }
+                            }
+                          },
+                          {
+                            "infoRowRenderer": {
+                              "title": { "simpleText": "LICENSES" },
+                              "expandedMetadata": {
+                                "simpleText": "UMG (on behalf of Universal Music Latino)"
+                              }
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      }
+    }
+  ]
+}

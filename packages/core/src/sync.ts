@@ -73,6 +73,18 @@ export function offsetForFirstLineNow(
  * Seconds the video is longer than the matched lyrics track (positive) or shorter
  * (negative); null when either duration is unknown.
  */
+/** The video must be at least this much longer than the lyrics track to suggest an offset. */
+export const OFFSET_HINT_MIN_GAP_SEC = 8;
+
+/**
+ * True when the video is more than {@link OFFSET_HINT_MIN_GAP_SEC} longer than the
+ * matched lyrics (an intro / outro the LRC does not have): suggest adjusting the offset.
+ */
+export function shouldSuggestOffset(videoSec: number | null, lyricsSec: number | null): boolean {
+  const gap = durationGapSec(videoSec, lyricsSec);
+  return gap !== null && gap > OFFSET_HINT_MIN_GAP_SEC;
+}
+
 export function durationGapSec(videoSec: number | null, lyricsSec: number | null): number | null {
   if (videoSec === null || lyricsSec === null || videoSec <= 0 || lyricsSec <= 0) return null;
   return Math.round(videoSec - lyricsSec);

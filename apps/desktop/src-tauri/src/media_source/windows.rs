@@ -24,8 +24,8 @@ use ::windows::Win32::System::WinRT::{RoInitialize, RoUninitialize, RO_INIT_MULT
 use tokio::sync::mpsc::UnboundedSender;
 
 use super::{
-    duration_ms, filetime_to_unix_ms, now_unix_ms, select_active, ticks_to_ms, NowPlaying,
-    PlaybackStatus, SessionSnapshot,
+    current_filter, duration_ms, filetime_to_unix_ms, now_unix_ms, select_active_filtered,
+    ticks_to_ms, NowPlaying, PlaybackStatus, SessionSnapshot,
 };
 
 const POLL_INTERVAL: Duration = Duration::from_secs(1);
@@ -286,7 +286,7 @@ impl Watcher {
     fn poll_active(&mut self) {
         let snapshots: Vec<SessionSnapshot> =
             self.sessions.iter().map(|t| t.snapshot.clone()).collect();
-        let Some(index) = select_active(&snapshots) else {
+        let Some(index) = select_active_filtered(&snapshots, &current_filter()) else {
             return;
         };
         if let Some(t) = self.sessions.get_mut(index) {
@@ -301,7 +301,7 @@ impl Watcher {
     fn publish(&mut self, tx: &UnboundedSender<Option<NowPlaying>>) -> bool {
         let snapshots: Vec<SessionSnapshot> =
             self.sessions.iter().map(|t| t.snapshot.clone()).collect();
-        let current = select_active(&snapshots)
+        let current = select_active_filtered(&snapshots, &current_filter())
             .and_then(|i| snapshots.get(i))
             .map(|s| s.now_playing.clone());
         if current == self.last_sent {

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import {
@@ -6,8 +6,15 @@ import {
   OFFSET_STEP_MS,
   formatOffset,
   type OverlaySettings,
+  type PositionPreset,
 } from "@lyriclens/core";
-import { Commands, OverlayEvents } from "../events";
+import { AppCommands, Commands, OverlayEvents, type MonitorSummary } from "../events";
+
+const PRESETS: { value: PositionPreset; label: string }[] = [
+  { value: "bottom-center", label: "Bottom centre" },
+  { value: "top-center", label: "Top centre" },
+  { value: "custom", label: "Custom (where you dragged it)" },
+];
 
 const FONTS = [
   DEFAULT_OVERLAY_SETTINGS.fontFamily,
@@ -23,6 +30,18 @@ export function OverlaySettingsForm() {
   const [settings, setSettings] = useState<OverlaySettings>(DEFAULT_OVERLAY_SETTINGS);
   const [visible, setVisible] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [monitors, setMonitors] = useState<MonitorSummary[]>([]);
+
+  const refreshMonitors = useCallback(() => {
+    invoke<MonitorSummary[]>(AppCommands.listMonitors).then(setMonitors).catch(console.error);
+  }, []);
+
+  // Monitors change rarely; refresh on open and whenever the window regains focus.
+  useEffect(() => {
+    refreshMonitors();
+    window.addEventListener("focus", refreshMonitors);
+    return () => window.removeEventListener("focus", refreshMonitors);
+  }, [refreshMonitors]);
 
   useEffect(() => {
     let disposed = false;
@@ -62,6 +81,8 @@ export function OverlaySettingsForm() {
   };
 
   const fontOptions = FONTS.includes(settings.fontFamily) ? FONTS : [...FONTS, settings.fontFamily];
+  const savedMonitorMissing =
+    settings.monitor !== null && !monitors.some((m) => m.name === settings.monitor);
 
   return (
     <section className="panel">
@@ -80,6 +101,47 @@ export function OverlaySettingsForm() {
           Reset position
         </button>
       </div>
+      <div className="grid">
+        <label>
+          Position
+          <select
+            value={settings.positionPreset}
+            onChange={(e) => update({ positionPreset: e.target.value as PositionPreset })}
+          >
+            {PRESETS.map((p) => (
+              <option key={p.value} value={p.value}>
+                {p.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Monitor
+          <select
+            value={settings.monitor ?? ""}
+            onChange={(e) => update({ monitor: e.target.value === "" ? null : e.target.value })}
+          >
+            <option value="">Primary monitor</option>
+            {monitors.map((m) => (
+              <option key={m.name} value={m.name}>
+                {m.label} · {m.width}×{m.height}
+                {m.primary ? " · primary" : ""}
+                {m.current ? " · overlay is here" : ""}
+              </option>
+            ))}
+            {savedMonitorMissing && settings.monitor && (
+              <option value={settings.monitor}>
+                {settings.monitor} (not connected: using the primary)
+              </option>
+            )}
+          </select>
+        </label>
+      </div>
+      <p className="muted">
+        In edit mode (Ctrl+Alt+E) drag the overlay anywhere: the position becomes “Custom” on that
+        monitor. If the chosen monitor is unplugged the overlay moves to the primary, and back when
+        it returns.
+      </p>
       <div className="row">
         <span className="mono">{formatOffset(settings.offsetMs)}</span>
         <button onClick={() => update({ offsetMs: settings.offsetMs - OFFSET_STEP_MS })}>
@@ -178,10 +240,15 @@ export function OverlaySettingsForm() {
           </span>
         </label>
       </div>
-      <p className="muted">
-        Hotkeys: Ctrl+Alt+L show/hide · Ctrl+Alt+E lock/edit · Ctrl+Alt+↑/↓ offset ±{OFFSET_STEP_MS}{" "}
-        ms · Ctrl+Alt+Shift+↑/↓ ±5 s · Ctrl+Alt+S singing starts now · Ctrl+Alt+0 reset offset
-      </p>
+      <label className="row">
+        <input
+          type="checkbox"
+          checked={settings.textShadow}
+          onChange={(e) => update({ textShadow: e.target.checked })}
+        />
+        Text shadow (soft glow behind the outline)
+      </label>
+      <p className="muted">Hotkeys can be changed below.</p>
     </section>
   );
 }

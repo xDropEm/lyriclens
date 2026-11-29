@@ -4,6 +4,8 @@
 //! `windows`, using GlobalSystemMediaTransportControls). This file is platform-neutral:
 //! the payload types, the pure active-session selection and time conversion helpers.
 
+use std::sync::RwLock;
+
 use serde::Serialize;
 use tokio::sync::mpsc::UnboundedSender;
 
@@ -69,6 +71,63 @@ pub fn select_active(sessions: &[SessionSnapshot]) -> Option<usize> {
     }
 
     best_playing.or(best_any).map(|(i, _)| i)
+}
+
+/// Which sessions may be shown: the whole source can be off, and apps can be ignored
+/// (e.g. Teams / Zoom calls). Set from the app settings; read by the platform worker.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MediaFilter {
+    pub enabled: bool,
+    /// Case-insensitive substrings of the App User Model ID.
+    pub ignored_apps: Vec<String>,
+}
+
+impl Default for MediaFilter {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            ignored_apps: Vec::new(),
+        }
+    }
+}
+
+static FILTER: RwLock<Option<MediaFilter>> = RwLock::new(None);
+
+/// Replaces the filter; the worker applies it on its next publish (within a second).
+pub fn set_filter(filter: MediaFilter) {
+    match FILTER.write() {
+        Ok(mut g) => *g = Some(filter),
+        Err(p) => *p.into_inner() = Some(filter),
+    }
+}
+
+pub fn current_filter() -> MediaFilter {
+    let g = match FILTER.read() {
+        Ok(g) => g,
+        Err(p) => p.into_inner(),
+    };
+    g.clone().unwrap_or_default()
+}
+
+/// True when `source_app_id` contains one of the ignore entries (case-insensitive).
+pub fn is_ignored(source_app_id: &str, ignored_apps: &[String]) -> bool {
+    let id = source_app_id.to_lowercase();
+    ignored_apps
+        .iter()
+        .map(|e| e.trim().to_lowercase())
+        .any(|e| !e.is_empty() && id.contains(&e))
+}
+
+/// [`select_active`] over the sessions the filter allows; None when the source is off.
+pub fn select_active_filtered(sessions: &[SessionSnapshot], filter: &MediaFilter) -> Option<usize> {
+    if !filter.enabled {
+        return None;
+    }
+    let allowed: Vec<usize> = (0..sessions.len())
+        .filter(|&i| !is_ignored(&sessions[i].now_playing.source_app_id, &filter.ignored_apps))
+        .collect();
+    let subset: Vec<SessionSnapshot> = allowed.iter().map(|&i| sessions[i].clone()).collect();
+    select_active(&subset).and_then(|j| allowed.get(j).copied())
 }
 
 /// 100 ns ticks between 1601-01-01 (Windows FILETIME epoch) and 1970-01-01.
@@ -244,5 +303,51 @@ mod tests {
     #[test]
     fn now_is_after_2020() {
         assert!(now_unix_ms() > 1_577_836_800_000);
+    }
+
+    fn named(app: &str, status: PlaybackStatus, since: Option<i64>, last: i64) -> SessionSnapshot {
+        let mut s = snap(status, since, last);
+        s.now_playing.source_app_id = app.into();
+        s
+    }
+
+    #[test]
+    fn ignore_list_matches_case_insensitive_substrings() {
+        let list = vec!["teams".to_string(), " Zoom ".to_string(), String::new()];
+        assert!(is_ignored("MSTeams_8wekyb3d8bbwe!MSTeams", &list));
+        assert!(is_ignored("zoom.us.Zoom Video Meetings", &list));
+        assert!(!is_ignored("Spotify.exe", &list));
+        assert!(!is_ignored("Spotify.exe", &[]));
+    }
+
+    #[test]
+    fn filtered_selection_skips_ignored_sessions() {
+        let sessions = vec![
+            named("Spotify.exe", PlaybackStatus::Playing, Some(10), 10),
+            named("MSTeams", PlaybackStatus::Playing, Some(20), 20),
+        ];
+        let all = MediaFilter::default();
+        assert_eq!(select_active_filtered(&sessions, &all), Some(1));
+        let no_teams = MediaFilter {
+            enabled: true,
+            ignored_apps: vec!["teams".into()],
+        };
+        // Teams is newer but ignored: Spotify (index 0 in the full list) wins.
+        assert_eq!(select_active_filtered(&sessions, &no_teams), Some(0));
+    }
+
+    #[test]
+    fn disabled_source_selects_nothing() {
+        let sessions = vec![named("Spotify.exe", PlaybackStatus::Playing, Some(1), 1)];
+        let off = MediaFilter {
+            enabled: false,
+            ignored_apps: vec![],
+        };
+        assert_eq!(select_active_filtered(&sessions, &off), None);
+        let only_ignored = MediaFilter {
+            enabled: true,
+            ignored_apps: vec!["spotify".into()],
+        };
+        assert_eq!(select_active_filtered(&sessions, &only_ignored), None);
     }
 }

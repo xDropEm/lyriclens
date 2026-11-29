@@ -1,0 +1,17 @@
+{
+  "playabilityStatus": { "status": "OK" },
+  "videoDetails": {
+    "videoId": "BddP6PYo2gs",
+    "title": "Kesariya - Brahmāstra | Ranbir Kapoor | Alia Bhatt | Pritam | Arijit Singh | Amitabh Bhattacharya",
+    "lengthSeconds": "268",
+    "channelId": "UC56gTxNs4f9xZ7Pa2i5xNzg",
+    "isOwnerViewing": false,
+    "shortDescription": "Presenting the official video of Kesariya ...",
+    "isCrawlable": true,
+    "author": "Sony Music India",
+    "isLiveContent": false
+  },
+  "microformat": {
+    "playerMicroformatRenderer": { "lengthSeconds": "268", "category": "Music" }
+  }
+}

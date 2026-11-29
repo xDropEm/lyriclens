@@ -17,6 +17,7 @@ const SOURCES: { kind: SourceKind; label: string }[] = [
   { kind: "searching", label: "Searching…" },
   { kind: "not-found", label: "No lyrics found" },
   { kind: "instrumental", label: "Instrumental" },
+  { kind: "ad", label: "Ad" },
 ];
 
 function clock(ms: number): string {
@@ -83,6 +84,8 @@ export function SimPlayer() {
         return { kind: "not-found", query };
       case "instrumental":
         return { kind: "instrumental" };
+      case "ad":
+        return { kind: "ad" };
     }
   }, [source, sample, query]);
 

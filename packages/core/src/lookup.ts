@@ -35,13 +35,16 @@ export interface LyricsCache {
   /** Unix ms of the last "not found", or null. */
   getNotFound(key: string): Promise<number | null>;
   putNotFound(key: string, query: unknown, checkedAt: number): Promise<void>;
+  /** The user chose "No lyrics for this one": never look this key up. Optional. */
+  isSuppressed?(key: string): Promise<boolean>;
 }
 
 export type LookupSource = "manual" | "cache" | "network";
 
 export type LookupOutcome =
   | { status: "found"; entry: CachedLyrics; source: LookupSource }
-  | { status: "not-found"; source: "cache" | "network" };
+  | { status: "not-found"; source: "cache" | "network" }
+  | { status: "suppressed" };
 
 export interface LookupDeps {
   cache: LyricsCache;
@@ -107,6 +110,13 @@ export async function lookupTrack(track: TrackInfo, deps: LookupDeps): Promise<L
       return fallback;
     }
   }
+
+  // 0. the user said there are no lyrics for this one
+  const isSuppressed = cache.isSuppressed?.bind(cache);
+  if (isSuppressed && (await safe("suppressed read", () => isSuppressed(track.key), false))) {
+    return { status: "suppressed" };
+  }
+  checkCancelled();
 
   const cached = await safe("read", () => cache.getLyrics(track.key), null);
   const manualId = await safe("manual read", () => cache.getManualMatch(track.key), null);

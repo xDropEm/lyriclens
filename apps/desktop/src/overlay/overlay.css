@@ -247,3 +247,13 @@
     transform: translateY(4px);
   }
 }
+
+.status.ad .status-main {
+  opacity: 0.6;
+  font-size: 0.7em;
+}
+
+/* Settings → "Text shadow" off: outline only. */
+.overlay.no-shadow .line-text {
+  text-shadow: none;
+}

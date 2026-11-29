@@ -39,13 +39,29 @@ CREATE TABLE IF NOT EXISTS manual_matches (
 );
 ";
 
+/// "No lyrics for this one": keys the user told us never to look up.
+const V2_SUPPRESSED: &str = r"
+CREATE TABLE IF NOT EXISTS suppressed (
+    key        TEXT PRIMARY KEY NOT NULL,
+    created_at INTEGER NOT NULL
+);
+";
+
 pub fn migrations() -> Vec<Migration> {
-    vec![Migration {
-        version: 1,
-        description: "create lyrics cache tables",
-        sql: V1_INITIAL,
-        kind: MigrationKind::Up,
-    }]
+    vec![
+        Migration {
+            version: 1,
+            description: "create lyrics cache tables",
+            sql: V1_INITIAL,
+            kind: MigrationKind::Up,
+        },
+        Migration {
+            version: 2,
+            description: "create suppressed table",
+            sql: V2_SUPPRESSED,
+            kind: MigrationKind::Up,
+        },
+    ]
 }
 
 #[cfg(test)]
@@ -57,7 +73,13 @@ mod tests {
         let m = migrations();
         assert!(m.windows(2).all(|w| w[0].version < w[1].version));
         let sql = m.iter().map(|m| m.sql).collect::<String>();
-        for table in ["lyrics_cache", "not_found", "offsets", "manual_matches"] {
+        for table in [
+            "lyrics_cache",
+            "not_found",
+            "offsets",
+            "manual_matches",
+            "suppressed",
+        ] {
             assert!(
                 sql.contains(&format!("CREATE TABLE IF NOT EXISTS {table}")),
                 "{table}"

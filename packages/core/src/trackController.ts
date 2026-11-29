@@ -15,7 +15,7 @@ import type { OverlayLyrics } from "./overlay.js";
 import { trackFromNowPlaying, type TrackInfo } from "./track.js";
 import type { AbortSignalLike } from "./lrclib.js";
 
-export type TrackStatus = "idle" | "searching" | "found" | "not-found" | "error";
+export type TrackStatus = "idle" | "searching" | "found" | "not-found" | "suppressed" | "error";
 
 export interface TrackMatch {
   lrclibId: number;
@@ -61,13 +61,18 @@ export interface TrackControllerOptions {
 }
 
 export interface TrackController {
+  /** Media-session input: `setTrack(trackFromNowPlaying(np))`. */
   update(np: NowPlaying | null): void;
+  /** Any source (media session or extension). Same key = no-op. */
+  setTrack(track: TrackInfo | null): void;
+  /** Looks the current track up again (after a manual match or "no lyrics" change). */
+  reload(): void;
   getState(): TrackState;
   dispose(): void;
 }
 
 function isFinal(status: TrackStatus): boolean {
-  return status === "found" || status === "not-found";
+  return status === "found" || status === "not-found" || status === "suppressed";
 }
 
 const defaultTimers = globalThis as unknown as Timers;
@@ -113,6 +118,8 @@ export function createTrackController(options: TrackControllerOptions): TrackCon
         },
         error: null,
       });
+    } else if (outcome.status === "suppressed") {
+      set({ track, status: "suppressed", lyrics: { kind: "idle" }, match: null, error: null });
     } else {
       set({
         track,
@@ -151,42 +158,67 @@ export function createTrackController(options: TrackControllerOptions): TrackCon
     pending = { signal, timer };
   }
 
-  return {
-    update(np) {
-      if (disposed) return;
-      const track = trackFromNowPlaying(np);
-      const key = track?.key ?? null;
-      const currentKey = state.track?.key ?? null;
-      if (key === currentKey) return;
+  function searching(track: TrackInfo) {
+    set({
+      track,
+      status: "searching",
+      lyrics: { kind: "searching", query: track.query },
+      match: null,
+      error: null,
+    });
+    start(track);
+  }
 
-      const t = now();
-      const earlier = previous;
-      previous = currentKey === null ? previous : { key: currentKey, state, leftAt: t };
-      cancelPending();
-
-      if (track === null) {
-        set(IDLE_STATE);
-        return;
-      }
-
+  function setTrack(track: TrackInfo | null) {
+    if (disposed) return;
+    const key = track?.key ?? null;
+    const currentKey = state.track?.key ?? null;
+    if (key === currentKey) {
+      // Same track, better metadata (e.g. the extension found the description's Music
+      // section after the first update): redo a lookup that has not finished yet.
       if (
-        earlier &&
-        earlier.key === track.key &&
-        t - earlier.leftAt <= flapMs &&
-        isFinal(earlier.state.status)
+        track &&
+        state.status === "searching" &&
+        JSON.stringify(track.input.cleanMeta) !== JSON.stringify(state.track?.input.cleanMeta)
       ) {
-        set(earlier.state);
-        return;
+        cancelPending();
+        searching(track);
       }
+      return;
+    }
 
-      set({
-        track,
-        status: "searching",
-        lyrics: { kind: "searching", query: track.query },
-        match: null,
-        error: null,
-      });
-      start(track);
+    const t = now();
+    const earlier = previous;
+    previous = currentKey === null ? previous : { key: currentKey, state, leftAt: t };
+    cancelPending();
+
+    if (track === null) {
+      set(IDLE_STATE);
+      return;
+    }
+
+    if (
+      earlier &&
+      earlier.key === track.key &&
+      t - earlier.leftAt <= flapMs &&
+      isFinal(earlier.state.status)
+    ) {
+      set(earlier.state);
+      return;
+    }
+
+    searching(track);
+  }
+
+  return {
+    update: (np) => setTrack(trackFromNowPlaying(np)),
+    setTrack,
+
+    reload() {
+      if (disposed || !state.track) return;
+      cancelPending();
+      previous = null;
+      searching(state.track);
     },
 
     getState: () => state,

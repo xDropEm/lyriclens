@@ -3,7 +3,7 @@ import type { LookupOutcome } from "./lookup.js";
 import type { NowPlaying } from "./nowPlaying.js";
 import type { AbortSignalLike } from "./lrclib.js";
 import { LookupCancelledError } from "./resolve.js";
-import type { TrackInfo } from "./track.js";
+import { trackFromPlayback, type TrackInfo } from "./track.js";
 import { createTrackController, type TrackState } from "./trackController.js";
 
 function np(title: string, overrides: Partial<NowPlaying> = {}): NowPlaying {
@@ -244,5 +244,62 @@ describe("createTrackController", () => {
     pending[0]?.resolve(found(1));
     await advance(0);
     expect(states.at(-1)?.status).toBe("searching");
+  });
+});
+
+describe("createTrackController with extension tracks", () => {
+  const update = (meta?: { title: string; artist: string }) => ({
+    type: "playback" as const,
+    protocolVersion: 1 as const,
+    source: "extension" as const,
+    tabId: 1,
+    videoId: "BddP6PYo2gs",
+    url: "https://www.youtube.com/watch?v=BddP6PYo2gs",
+    title: "Kesariya | Brahmastra",
+    channel: "Sony Music India",
+    durationSec: 268,
+    positionSec: 0,
+    playbackRate: 1,
+    paused: false,
+    isAd: false,
+    sentAtMs: 0,
+    ...(meta ? { cleanMeta: meta } : {}),
+  });
+
+  it("restarts a pending lookup when clean metadata arrives for the same video", async () => {
+    const { controller, pending, advance } = setup();
+    controller.setTrack(trackFromPlayback(update()));
+    await advance(100);
+    controller.setTrack(trackFromPlayback(update({ title: "Kesariya", artist: "Arijit Singh" })));
+    await advance(400);
+    expect(pending).toHaveLength(1);
+    expect(pending[0]?.track.input.cleanMeta).toEqual({
+      title: "Kesariya",
+      artist: "Arijit Singh",
+    });
+  });
+
+  it("reload() looks the current track up again", async () => {
+    const { controller, pending, states, advance } = setup();
+    controller.setTrack(trackFromPlayback(update()));
+    await advance(400);
+    pending[0]?.resolve(found(1));
+    await advance(0);
+    controller.reload();
+    expect(states.at(-1)?.status).toBe("searching");
+    await advance(400);
+    expect(pending).toHaveLength(2);
+    pending[1]?.resolve(found(2));
+    await advance(0);
+    expect(states.at(-1)?.match?.lrclibId).toBe(2);
+  });
+
+  it("a suppressed track shows nothing", async () => {
+    const { controller, pending, states, advance } = setup();
+    controller.setTrack(trackFromPlayback(update()));
+    await advance(400);
+    pending[0]?.resolve({ status: "suppressed" });
+    await advance(0);
+    expect(states.at(-1)).toMatchObject({ status: "suppressed", lyrics: { kind: "idle" } });
   });
 });

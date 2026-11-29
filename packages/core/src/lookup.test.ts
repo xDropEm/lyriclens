@@ -97,6 +97,25 @@ const cachedEntry: CachedLyrics = {
 };
 
 describe("lookupTrack", () => {
+  it("a suppressed key ('No lyrics for this one') is never looked up", async () => {
+    const { cache } = memoryCache();
+    cache.isSuppressed = (k) => Promise.resolve(k === track.key);
+    cache.getLyrics = () => Promise.resolve(cachedEntry);
+    const { client: c, calls } = client();
+    expect(await lookupTrack(track, { cache, client: c, now: () => NOW })).toEqual({
+      status: "suppressed",
+    });
+    expect(calls).toEqual([]);
+  });
+
+  it("a failing suppression read is a miss, not an error", async () => {
+    const { cache } = memoryCache();
+    cache.isSuppressed = () => Promise.reject(new Error("db locked"));
+    const { client: c } = client();
+    const r = await lookupTrack(track, { cache, client: c, now: () => NOW });
+    expect(r.status).toBe("found");
+  });
+
   it("fetches from the network on a miss and caches the result", async () => {
     const { cache, lyrics } = memoryCache();
     const { client: c, calls } = client();

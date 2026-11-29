@@ -191,3 +191,128 @@ channel)`. Other apps (Spotify…) already report clean metadata, so findLyrics 
   Reading them needs the browser extension (`apps/extension`). Deferred to that step. Plan:
   the content script sends the description with each track change, the description lyrics
   become the first source, and they are aligned to LRCLIB timestamps where possible.
+
+## 2026-11-28 — Extension WebSocket server
+
+- The browser extension talks to the desktop over a local WebSocket (`tokio-tungstenite`),
+  bound to **127.0.0.1 only**, on the first free port of 48765–48770. The chosen port is
+  saved in the `extension.json` store. Full protocol: `docs/protocol.md`.
+- Security:
+  - Only `chrome-extension://` / `extension://` origins pass the HTTP handshake.
+  - An unknown extension must be approved by the user in the main window, and is closed
+    after 30 s without approval.
+  - Approval stores the origin plus the SHA-256 of the extension's 32-byte token, never the
+    token itself.
+  - Afterwards the token must match (constant-time compare of hashes).
+  - The Origin header only stops web pages: any local process can forge it, so the token is
+    the real credential.
+- Every frame is validated (`parse_frame`): at most 16 KB, valid JSON, `protocolVersion = 1`,
+  known type, sane values. Bad frames are answered with an `error` message and never crash
+  the server.
+- Clients are stale after 3 s without frames. The aggregate state is emitted as
+  `extension-status`; valid updates as `extension-playback`. The lyrics engine still uses
+  the media session; switching it to extension data is the next step.
+
+## 2026-11-28 — Browser extension (Chrome / Edge, MV3)
+
+- `apps/extension`, built with Vite in `build.ts`: one build per entry, because MV3 content
+  scripts cannot be ES modules or share chunks. Content scripts are IIFE, the worker is a
+  single-file ES module, and the popup is plain TS/HTML. No `@crxjs/vite-plugin` (an extra
+  dependency, and uncertain support for Vite 8).
+- Permissions: `storage` plus host access to `www.youtube.com` and `music.youtube.com` only.
+  No `tabs` (`sender.tab.id` is enough) and no `<all_urls>`.
+- MAIN-world script reads the player and page; the ISOLATED-world script validates and
+  relays; the service worker owns the WebSocket. The Origin is then
+  `chrome-extension://<id>` and web-page local-network rules do not apply.
+- Metadata preference: YouTube Music `mediaSession` → description "Music" section (from the
+  `yt-navigate-finish` response or a matching `ytInitialData`) → raw title / channel.
+  Player responses and initial data are used only when their videoId matches the current
+  video, because the page globals go stale after SPA navigation. All YouTube parsing is
+  best-effort, bounded and tested with saved fixtures.
+- Protocol addition: `ping` / `pong` keepalive every 20 s.
+- Not yet used by the lyrics engine: the desktop still shows media-session data in Now
+  playing; preferring extension data is the next step. (Superseded: see "Source arbiter"
+  below.)
+
+## 2026-11-28 — Source arbiter, YouTube track keys, corrections
+
+- **Arbiter** (`packages/core/src/source.ts`, pure, time injected, Vitest-tested): the lyrics
+  follow the extension when any tab sent an update less than 3 s ago with `paused = false`
+  (an ad counts as playing). Among playing tabs, the one with the newest play event wins.
+  If the extension is paused and the media session plays something else (Spotify, or a
+  browser session whose title is not one of the live tabs), the media session wins.
+  When nothing plays, the source that played last stays, so paused lyrics remain. With no
+  live tab, the media session is used. A new choice must hold for **500 ms** before it
+  becomes active, so the overlay does not flicker; the first choice is immediate. The
+  engine re-evaluates on every input and every 250 ms.
+- A browser media session with the same title as a live tab is treated as that tab:
+  Windows reports pause with a delay, and the duplicate must not take over.
+- **Track key** for extension tracks: `yt:<videoId>`. Offsets, manual matches, the cache
+  and "not found" all use it. Media-session tracks keep their old key, so a song played
+  through the extension and through the media session has two keys.
+- **Lookup input** from the extension: `cleanMeta` when present (YouTube Music media
+  session, description Music section), else raw title + channel + duration (findLyrics
+  cleans them). Clean metadata arriving later for the same video restarts a lookup that
+  has not finished.
+- **Ads**: an ad never becomes a track (the current track and its lookup stay). The
+  overlay shows "Ad" (`OverlayLyrics.kind = "ad"`) and the clock is paused.
+- **Playback rate** comes from the extension update and feeds the clock.
+- **Corrections**: "Wrong lyrics?" (button, **Ctrl+Alt+W**) searches LRCLIB and stores the
+  pick in `manual_matches` for the key, then reloads. "No lyrics for this one" writes the
+  key to the new `suppressed` table (migration v2), and `lookupTrack` returns
+  `suppressed` before any cache or network access. It can be undone from the dialog or
+  the panel.
+- **Offset UI**: a slider of −5 s to +5 s in 50 ms steps in the main window, plus the
+  existing hotkeys; saved per key as before. When the video is more than **8 s** longer
+  than the matched lyrics, a hint suggests adjusting the offset; nothing is applied
+  automatically.
+- **Protocol fix**: `bye` with a `tabId` now only drops that tab (`extension-tab-gone`
+  event) and keeps the connection; before, it closed the socket, which cut every tab of
+  that browser. `bye` without `tabId` still closes it.
+
+## 2026-11-29 — Tray, settings, monitors, logging (day-to-day use)
+
+- **Tray** (`src-tauri/src/tray.rs`, Tauri `tray-icon` feature): left-click toggles the
+  overlay. The menu has Show overlay, Lock overlay, Open LyricLens, Settings…, Pause lyrics
+  and Quit. The check marks follow events, so hotkeys and the main window keep them right.
+  Closing the main window hides it; Quit is only in the tray menu. The main window starts
+  hidden (`visible: false`) and is shown unless "Start minimised" is on; the first run, or
+  a failed tray, always shows it.
+- **Settings storage**: overlay appearance and position stay in `overlay.json`
+  (`OverlaySettings`, now with `textShadow`, `positionPreset` and `monitor`). App
+  settings go in `settings.json` (`AppSettings`: start minimised, enabled sources, ignore
+  list, hotkey overrides, first-run flag). Both use tauri-plugin-store; Rust is the source
+  of truth and broadcasts every change. "Start with Windows" is not stored: the autostart
+  plugin's registry entry is the truth, and it is off by default.
+- **Hotkeys**: bindings are KeyboardEvent.code accelerators ("Ctrl+Alt+KeyL"), which the
+  global-shortcut parser accepts. Only overrides are stored; "" means unbound. A conflict
+  with another LyricLens action is refused. A combination owned by Windows or another app
+  fails to register: it is reported, and the old binding is restored. A shortcut needs a
+  modifier (Shift alone is refused), except F1–F24. New action: Pause lyrics, Ctrl+Alt+P.
+- **Sources**: the media-session switch and the ignore list are applied in Rust, inside
+  session selection (`select_active_filtered`). An ignored Teams call therefore does not
+  hide a playing Spotify. Entries are case-insensitive substrings of the app id; the
+  defaults are Teams and Zoom. The extension switch is applied in the lyrics engine
+  (updates are ignored and tabs forgotten); the WebSocket server keeps running, so
+  pairing still works.
+- **Pause lyrics** is runtime-only: the overlay shows nothing; lookups and the clock keep
+  running.
+- **Monitors**: `positionPreset` is bottom centre, top centre or custom. Presets keep the
+  user's overlay size and recompute the position on the chosen monitor. Dragging in edit
+  mode switches to custom on the monitor it was dropped on; moves within 1.5 s of our own
+  placement are ignored. A watchdog compares the monitor layout every 2 s and places the
+  overlay again when it changes. An unplugged monitor stays selected and the overlay uses
+  the primary until it returns. Placement is pure and unit-tested (`plan_placement`).
+- **Cache management**: shows database size and row counts. "Clear lyrics cache" deletes
+  `lyrics_cache` and `not_found` and keeps the user's corrections. Export / import cover
+  offsets, manual matches and "No lyrics" keys as JSON (`lyriclens-corrections` v1,
+  validated in core). Import upserts and skips invalid entries. The file dialogs and file
+  access are Rust commands, so the webview gets no general filesystem permission.
+- **Logging**: tauri-plugin-log writes `lyriclens.log` in the app log dir
+  (`%LOCALAPPDATA%\app.lyriclens.desktop\logs`), rotating at 2 MB and keeping 5 files.
+  "Open logs folder" and "Open the full extension guide" are fixed Rust commands
+  (tauri-plugin-opener), so the webview cannot open arbitrary paths or URLs.
+- **Icons**: a placeholder set generated by `pnpm --filter @lyriclens/desktop icons` from
+  `src-tauri/icons/icon.svg`, the same artwork as the extension.
+- Not done: a single-instance guard. Launching LyricLens twice gives two tray icons, and
+  the second instance's extension server takes the next port.

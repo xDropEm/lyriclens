@@ -1,16 +1,24 @@
+import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 import {
   durationGapSec,
   formatOffset,
   lyricsScript,
+  shouldSuggestOffset,
+  youtubeSiteName,
   type OverlayLyrics,
   type Script,
 } from "@lyriclens/core";
-import type { EngineView } from "../engine/engine";
-import { Commands } from "../events";
+import type { EngineView, LyricsEngine } from "../engine/engine";
+import { Commands, LyricsEvents } from "../events";
+import { WrongLyricsDialog } from "./WrongLyricsDialog";
 
 /** Gaps smaller than this are normal rounding / fade differences. */
 const NOTABLE_GAP_SEC = 3;
+/** The offset slider's range and step; hotkeys can go further (up to ±5 min). */
+const SLIDER_LIMIT_MS = 5_000;
+const SLIDER_STEP_MS = 50;
 
 function setOffset(offsetMs: number) {
   invoke(Commands.updateOverlaySettings, { patch: { offsetMs } }).catch(console.error);
@@ -21,6 +29,7 @@ const STATUS_LABEL: Record<EngineView["track"]["status"], string> = {
   searching: "Searching…",
   found: "Found",
   "not-found": "No lyrics found",
+  suppressed: "No lyrics (you chose “No lyrics for this one”)",
   error: "Lookup failed",
 };
 
@@ -58,44 +67,99 @@ function lyricsType(lyrics: OverlayLyrics): string {
   }
 }
 
+function sourceLabel(view: EngineView): string {
+  const { source, sourceTab, nowPlaying } = view;
+  switch (source.kind) {
+    case "extension": {
+      const u = sourceTab?.update;
+      return u
+        ? `Browser extension · ${youtubeSiteName(u.url)} · tab ${u.tabId}`
+        : "Browser extension";
+    }
+    case "media-session":
+      return `Windows media session · ${nowPlaying?.sourceAppId || "unknown app"}`;
+    default:
+      return "nothing";
+  }
+}
+
+interface Props {
+  view: EngineView;
+  engine: LyricsEngine | null;
+}
+
 /** The main window's view of what is playing and how its lyrics were matched. */
-export function NowPlayingPanel({ view }: { view: EngineView }) {
-  const { nowPlaying: np, track: state, offsetMs, cacheError, romanize } = view;
+export function NowPlayingPanel({ view, engine }: Props) {
+  const { track: state, offsetMs, cacheError, romanize, isAd } = view;
   const t = state.track;
-  const gap = durationGapSec(t?.durationSec ?? null, state.match?.durationSec ?? null);
+  const videoSec = t?.durationSec ?? null;
+  const lyricsSec = state.match?.durationSec ?? null;
+  const gap = durationGapSec(videoSec, lyricsSec);
   const synced = state.lyrics.kind === "synced";
+  const [dialogOpen, setDialogOpen] = useState(false);
+
+  // Ctrl+Alt+W (Rust brings this window forward first).
+  useEffect(() => {
+    let disposed = false;
+    let unlisten: (() => void) | undefined;
+    listen(LyricsEvents.wrongLyrics, () => setDialogOpen(true))
+      .then((u) => {
+        if (disposed) u();
+        else unlisten = u;
+      })
+      .catch(console.error);
+    return () => {
+      disposed = true;
+      unlisten?.();
+    };
+  }, []);
+
+  const pageMeta = t?.origin === "extension" && !t.titleCleaned;
+  const what = t?.origin === "extension" ? "video" : "song";
+  const sliderValue = Math.max(-SLIDER_LIMIT_MS, Math.min(SLIDER_LIMIT_MS, offsetMs));
 
   return (
     <section className="panel now-playing">
       <h2>Now playing</h2>
       {cacheError && <p className="error">Lyrics cache unavailable: {cacheError}</p>}
-      {!np || !t ? (
+      <div className="row">
+        <span className="muted">Following</span>
+        <span className={`chip source-${view.source.kind}`}>{sourceLabel(view)}</span>
+        {isAd && <span className="chip ad">Ad playing · lyrics hidden</span>}
+      </div>
+      {!t ? (
         <p className="muted">
-          Nothing playing. Start a song in Chrome / Edge (YouTube, YouTube Music) or Spotify.
+          {isAd
+            ? "Waiting for the ad to finish."
+            : "Nothing playing. Start a song in Chrome / Edge (YouTube, YouTube Music) or Spotify."}
         </p>
       ) : (
         <table className="kv">
           <tbody>
             <tr>
-              <th>Source app</th>
-              <td className="mono">{np.sourceAppId || "(unknown)"}</td>
-            </tr>
-            <tr>
               <th>Raw title</th>
               <td>{t.rawTitle}</td>
             </tr>
             <tr>
-              <th>Raw artist / channel</th>
+              <th>{t.origin === "extension" ? "Channel" : "Raw artist / channel"}</th>
               <td>{t.rawArtist || <span className="muted">(empty)</span>}</td>
             </tr>
             <tr>
-              <th>{t.titleCleaned ? "Cleaned title" : "Title (as reported)"}</th>
+              <th>
+                {pageMeta
+                  ? "Title (page metadata)"
+                  : t.titleCleaned
+                    ? "Cleaned title"
+                    : "Title (as reported)"}
+              </th>
               <td>
                 <strong>{t.title}</strong>
               </td>
             </tr>
             <tr>
-              <th>{t.titleCleaned ? "Cleaned artist" : "Artist"}</th>
+              <th>
+                {pageMeta ? "Artist (page metadata)" : t.titleCleaned ? "Cleaned artist" : "Artist"}
+              </th>
               <td>
                 {t.artist ?? <span className="muted">unknown (title + duration search)</span>}
               </td>
@@ -103,6 +167,10 @@ export function NowPlayingPanel({ view }: { view: EngineView }) {
             <tr>
               <th>Duration</th>
               <td>{t.durationSec === null ? "unknown" : `${t.durationSec} s`}</td>
+            </tr>
+            <tr>
+              <th>Track key</th>
+              <td className="mono muted">{t.key}</td>
             </tr>
             <tr>
               <th>Status</th>
@@ -149,42 +217,84 @@ export function NowPlayingPanel({ view }: { view: EngineView }) {
                 ) : Math.abs(gap) < NOTABLE_GAP_SEC ? (
                   "same length"
                 ) : (
-                  <>
-                    video is {Math.abs(gap)} s {gap > 0 ? "longer" : "shorter"}
-                    {gap > 0 && synced && (
-                      <>
-                        {" "}
-                        <button onClick={() => setOffset(gap * 1000)}>
-                          Shift lyrics +{gap} s (intro)
-                        </button>
-                      </>
-                    )}
-                  </>
+                  `video is ${Math.abs(gap)} s ${gap > 0 ? "longer" : "shorter"}`
                 )}
-              </td>
-            </tr>
-            <tr>
-              <th>Offset (this song)</th>
-              <td className="mono">
-                {formatOffset(offsetMs)}{" "}
-                {offsetMs !== 0 && <button onClick={() => setOffset(0)}>Reset</button>}
               </td>
             </tr>
           </tbody>
         </table>
       )}
+
+      {t && gap !== null && shouldSuggestOffset(videoSec, lyricsSec) && (
+        <div className="hint">
+          <strong>Video is longer than the song — adjust offset?</strong>{" "}
+          <span className="muted">
+            It is {gap} s longer, probably an intro. Press Ctrl+Alt+S when the singing starts
+            {synced ? ", or shift by the whole gap:" : "."}
+          </span>{" "}
+          {synced && <button onClick={() => setOffset(gap * 1000)}>Shift lyrics +{gap} s</button>}
+        </div>
+      )}
+
+      {t && (
+        <div className="offset">
+          <label>
+            <span>
+              Offset for this {what}: <strong className="mono">{formatOffset(offsetMs)}</strong>
+              {Math.abs(offsetMs) > SLIDER_LIMIT_MS && (
+                <span className="muted"> (beyond the slider range, set by hotkey)</span>
+              )}
+            </span>
+            <input
+              type="range"
+              min={-SLIDER_LIMIT_MS}
+              max={SLIDER_LIMIT_MS}
+              step={SLIDER_STEP_MS}
+              value={sliderValue}
+              onChange={(e) => setOffset(Number(e.target.value))}
+            />
+          </label>
+          <div className="row scale">
+            <span className="muted">−5 s (earlier)</span>
+            <button disabled={offsetMs === 0} onClick={() => setOffset(0)}>
+              Reset
+            </button>
+            <span className="muted">+5 s (later)</span>
+          </div>
+        </div>
+      )}
       {synced && (
         <p className="muted">
           Lyrics early because the video has an intro? Press <strong>Ctrl+Alt+S</strong> when the
           singing starts. Fine-tune with Ctrl+Alt+↑/↓ (0.25 s) or Ctrl+Alt+Shift+↑/↓ (5 s). The
-          offset is saved for this song.
+          offset is saved for this {what}.
         </p>
       )}
       <div className="row">
-        <button disabled title="Coming soon: pick the right LRCLIB match">
+        <button
+          disabled={!t || !engine}
+          title="Search LRCLIB and pick the right lyrics (Ctrl+Alt+W)"
+          onClick={() => setDialogOpen(true)}
+        >
           Wrong lyrics?
         </button>
+        {state.status === "suppressed" && engine && (
+          <button onClick={() => engine.setSuppressed(false).catch(console.error)}>
+            Look for lyrics again
+          </button>
+        )}
+        <span className="muted">Ctrl+Alt+W</span>
       </div>
+      {dialogOpen && t && engine && (
+        <WrongLyricsDialog
+          key={t.key}
+          engine={engine}
+          track={t}
+          currentId={state.match?.lrclibId ?? null}
+          suppressed={state.status === "suppressed"}
+          onClose={() => setDialogOpen(false)}
+        />
+      )}
     </section>
   );
 }

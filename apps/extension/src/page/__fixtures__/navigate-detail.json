@@ -1,0 +1,45 @@
+{
+  "pageType": "watch",
+  "response": {
+    "page": "watch",
+    "endpoint": { "watchEndpoint": { "videoId": "BddP6PYo2gs" } },
+    "response": {
+      "currentVideoEndpoint": { "watchEndpoint": { "videoId": "BddP6PYo2gs" } },
+      "engagementPanels": [
+        {
+          "engagementPanelSectionListRenderer": {
+            "content": {
+              "structuredDescriptionContentRenderer": {
+                "items": [
+                  {
+                    "horizontalCardListRenderer": {
+                      "header": {
+                        "richListHeaderRenderer": { "title": { "runs": [{ "text": "Music" }] } }
+                      },
+                      "cards": [
+                        {
+                          "videoAttributeViewModel": {
+                            "title": { "content": "Kesariya (From \"Brahmastra\")" },
+                            "subtitle": { "content": "Pritam, Arijit Singh" }
+                          }
+                        }
+                      ]
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        }
+      ]
+    },
+    "playerResponse": {
+      "videoDetails": {
+        "videoId": "BddP6PYo2gs",
+        "title": "Kesariya",
+        "author": "Sony Music India",
+        "lengthSeconds": "268"
+      }
+    }
+  }
+}

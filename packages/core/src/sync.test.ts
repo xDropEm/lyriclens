@@ -8,6 +8,7 @@ import {
   lineWindow,
   offsetForFirstLineNow,
   plainScrollFraction,
+  shouldSuggestOffset,
 } from "./sync.js";
 
 const lines: LrcLine[] = [
@@ -183,5 +184,15 @@ describe("romanizeLyrics / lyricsScript", () => {
 
   it("romanizes by default", () => {
     expect(DEFAULT_OVERLAY_SETTINGS.romanize).toBe(true);
+  });
+});
+
+describe("shouldSuggestOffset", () => {
+  it("suggests only when the video is more than 8 s longer", () => {
+    expect(shouldSuggestOffset(260, 250)).toBe(true);
+    expect(shouldSuggestOffset(258, 250)).toBe(false);
+    expect(shouldSuggestOffset(240, 250)).toBe(false);
+    expect(shouldSuggestOffset(null, 250)).toBe(false);
+    expect(shouldSuggestOffset(260, null)).toBe(false);
   });
 });

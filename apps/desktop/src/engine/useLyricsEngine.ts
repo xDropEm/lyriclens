@@ -1,29 +1,23 @@
 import { useEffect, useRef, useState } from "react";
-import { IDLE_STATE } from "@lyriclens/core";
-import { LyricsEngine, type EngineView } from "./engine";
-
-const INITIAL: EngineView = {
-  nowPlaying: null,
-  track: IDLE_STATE,
-  offsetMs: 0,
-  cacheError: null,
-  romanize: true,
-};
+import { INITIAL_VIEW, LyricsEngine, type EngineView } from "./engine";
 
 /** Runs the live lyrics engine for the lifetime of the component. */
-export function useLyricsEngine(live: boolean): EngineView {
-  const [view, setView] = useState<EngineView>(INITIAL);
+export function useLyricsEngine(live: boolean): { view: EngineView; engine: LyricsEngine | null } {
+  const [view, setView] = useState<EngineView>(INITIAL_VIEW);
+  const [engine, setEngine] = useState<LyricsEngine | null>(null);
   const engineRef = useRef<LyricsEngine | null>(null);
 
   useEffect(() => {
-    const engine = new LyricsEngine();
-    engineRef.current = engine;
-    const unsubscribe = engine.subscribe(setView);
-    engine.start().catch(console.error);
+    const e = new LyricsEngine();
+    engineRef.current = e;
+    setEngine(e);
+    const unsubscribe = e.subscribe(setView);
+    e.start().catch(console.error);
     return () => {
       unsubscribe();
-      engine.dispose();
+      e.dispose();
       engineRef.current = null;
+      setEngine(null);
     };
   }, []);
 
@@ -31,5 +25,5 @@ export function useLyricsEngine(live: boolean): EngineView {
     engineRef.current?.setLive(live);
   }, [live]);
 
-  return view;
+  return { view, engine };
 }

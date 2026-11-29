@@ -9,7 +9,9 @@
     "preview": "vite preview",
     "tauri": "tauri",
     "typecheck": "tsc --noEmit",
-    "test": "echo \"no desktop frontend tests yet\""
+    "test": "echo \"no desktop frontend tests yet\"",
+    "fake-extension": "node scripts/fake-extension.ts",
+    "icons": "tauri icon src-tauri/icons/icon.svg -o src-tauri/icons && node -e \"for (const d of ['android','ios']) require('fs').rmSync('src-tauri/icons/'+d,{recursive:true,force:true})\""
   },
   "dependencies": {
     "@lyriclens/core": "workspace:*",
@@ -25,8 +27,10 @@
     "@types/node": "^20.19.43",
     "@types/react": "^18.3.32",
     "@types/react-dom": "^18.3.7",
+    "@types/ws": "^8.18.2",
     "@vitejs/plugin-react": "^6.3.0",
     "typescript": "^6.0.3",
-    "vite": "^8.4.0"
+    "vite": "^8.4.0",
+    "ws": "^8.23.0"
   }
 }

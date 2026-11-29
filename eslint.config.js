@@ -24,7 +24,11 @@ export default tseslint.config(
     },
   },
   {
-    files: ["**/*.config.{js,ts}"],
+    files: ["**/*.config.{js,ts}", "apps/desktop/scripts/**/*.ts", "apps/extension/build.ts"],
     languageOptions: { globals: globals.node },
+  },
+  {
+    files: ["apps/extension/src/**/*.ts"],
+    languageOptions: { globals: { ...globals.browser, ...globals.webextensions } },
   },
 );

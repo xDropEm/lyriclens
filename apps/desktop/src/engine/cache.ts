@@ -3,7 +3,7 @@
  * src-tauri/src/db.rs; this file only reads and writes rows.
  */
 import Database from "@tauri-apps/plugin-sql";
-import type { CachedLyrics, LyricsCache } from "@lyriclens/core";
+import type { CachedLyrics, LyricsCache, ManualMatchEntry, OffsetEntry } from "@lyriclens/core";
 
 /** Must match `DB_URL` in src-tauri/src/db.rs (migrations are keyed by it). */
 export const DB_URL = "sqlite:lyriclens.db";
@@ -25,8 +25,81 @@ export interface OffsetStore {
   setOffset(key: string, offsetMs: number, now: number): Promise<void>;
 }
 
-export class SqliteLyricsCache implements LyricsCache, OffsetStore {
+/** User corrections from the "Wrong lyrics?" dialog. */
+export interface CorrectionStore {
+  setManualMatch(key: string, lrclibId: number): Promise<void>;
+  isSuppressed(key: string): Promise<boolean>;
+  setSuppressed(key: string, suppressed: boolean, now: number): Promise<void>;
+}
+
+export interface CacheStats {
+  lyrics: number;
+  notFound: number;
+  offsets: number;
+  manualMatches: number;
+  suppressed: number;
+}
+
+export interface Corrections {
+  offsets: OffsetEntry[];
+  manualMatches: ManualMatchEntry[];
+  suppressed: string[];
+}
+
+export class SqliteLyricsCache implements LyricsCache, OffsetStore, CorrectionStore {
   private constructor(private readonly db: Database) {}
+
+  // -- Settings page: cache management ------------------------------------------
+
+  async stats(): Promise<CacheStats> {
+    const count = async (table: string) => {
+      const rows = await this.db.select<{ n: number }[]>(`SELECT COUNT(*) AS n FROM ${table}`);
+      return rows[0]?.n ?? 0;
+    };
+    const [lyrics, notFound, offsets, manualMatches, suppressed] = await Promise.all([
+      count("lyrics_cache"),
+      count("not_found"),
+      count("offsets"),
+      count("manual_matches"),
+      count("suppressed"),
+    ]);
+    return { lyrics, notFound, offsets, manualMatches, suppressed };
+  }
+
+  /** Drops downloaded lyrics and "not found" records; keeps the user's corrections. */
+  async clearLyrics(): Promise<void> {
+    await this.db.execute("DELETE FROM lyrics_cache");
+    await this.db.execute("DELETE FROM not_found");
+    try {
+      await this.db.execute("VACUUM");
+    } catch {
+      // Shrinking the file is optional (it fails while another statement is open).
+    }
+  }
+
+  async exportCorrections(): Promise<Corrections> {
+    const [offsets, manual, suppressed] = await Promise.all([
+      this.db.select<{ key: string; offset_ms: number }[]>(
+        "SELECT key, offset_ms FROM offsets ORDER BY key",
+      ),
+      this.db.select<{ key: string; lrclib_id: number }[]>(
+        "SELECT key, lrclib_id FROM manual_matches ORDER BY key",
+      ),
+      this.db.select<{ key: string }[]>("SELECT key FROM suppressed ORDER BY key"),
+    ]);
+    return {
+      offsets: offsets.map((r) => ({ key: r.key, offsetMs: r.offset_ms })),
+      manualMatches: manual.map((r) => ({ key: r.key, lrclibId: r.lrclib_id })),
+      suppressed: suppressed.map((r) => r.key),
+    };
+  }
+
+  /** Upserts imported corrections (existing keys are overwritten). */
+  async importCorrections(c: Corrections, now: number): Promise<void> {
+    for (const o of c.offsets) await this.setOffset(o.key, o.offsetMs, now);
+    for (const m of c.manualMatches) await this.setManualMatch(m.key, m.lrclibId);
+    for (const key of c.suppressed) await this.setSuppressed(key, true, now);
+  }
 
   static async open(): Promise<SqliteLyricsCache> {
     return new SqliteLyricsCache(await Database.load(DB_URL));
@@ -101,6 +174,34 @@ export class SqliteLyricsCache implements LyricsCache, OffsetStore {
       `INSERT INTO not_found (key, query_json, checked_at) VALUES ($1, $2, $3)
        ON CONFLICT(key) DO UPDATE SET query_json = excluded.query_json, checked_at = excluded.checked_at`,
       [key, JSON.stringify(query), checkedAt],
+    );
+  }
+
+  async setManualMatch(key: string, lrclibId: number): Promise<void> {
+    await this.db.execute(
+      `INSERT INTO manual_matches (key, lrclib_id) VALUES ($1, $2)
+       ON CONFLICT(key) DO UPDATE SET lrclib_id = excluded.lrclib_id`,
+      [key, lrclibId],
+    );
+  }
+
+  async isSuppressed(key: string): Promise<boolean> {
+    const rows = await this.db.select<{ key: string }[]>(
+      "SELECT key FROM suppressed WHERE key = $1",
+      [key],
+    );
+    return rows.length > 0;
+  }
+
+  async setSuppressed(key: string, suppressed: boolean, now: number): Promise<void> {
+    if (!suppressed) {
+      await this.db.execute("DELETE FROM suppressed WHERE key = $1", [key]);
+      return;
+    }
+    await this.db.execute(
+      `INSERT INTO suppressed (key, created_at) VALUES ($1, $2)
+       ON CONFLICT(key) DO UPDATE SET created_at = excluded.created_at`,
+      [key, now],
     );
   }
 

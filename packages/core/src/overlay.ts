@@ -7,6 +7,9 @@ import { dominantScript, romanizeText, type Script } from "./romanize.js";
 
 export type OverlayMode = "locked" | "edit";
 
+/** Where the overlay sits on its monitor ("custom" = where the user dragged it). */
+export type PositionPreset = "bottom-center" | "top-center" | "custom";
+
 export interface OverlaySettings {
   /** locked = click-through; edit = movable/resizable. */
   mode: OverlayMode;
@@ -28,6 +31,11 @@ export interface OverlaySettings {
    * convertible by rules).
    */
   romanize: boolean;
+  /** Soft drop shadow behind the text (in addition to the outline). */
+  textShadow: boolean;
+  positionPreset: PositionPreset;
+  /** Monitor name (e.g. "\\.\DISPLAY2"); null = primary. Kept while it is unplugged. */
+  monitor: string | null;
 }
 
 export const DEFAULT_OVERLAY_SETTINGS: OverlaySettings = {
@@ -41,6 +49,9 @@ export const DEFAULT_OVERLAY_SETTINGS: OverlaySettings = {
   highlightColor: "#ffd54a",
   backgroundOpacity: 0.35,
   romanize: true,
+  textShadow: true,
+  positionPreset: "bottom-center",
+  monitor: null,
 };
 
 export const OFFSET_STEP_MS = 250;
@@ -51,6 +62,8 @@ export const OFFSET_LIMIT_MS = 300_000;
 /** What the overlay should display. */
 export type OverlayLyrics =
   | { kind: "idle" }
+  /** An ad is playing in the browser: lyrics are hidden. */
+  | { kind: "ad" }
   | { kind: "searching"; query: string }
   | { kind: "not-found"; query: string }
   | { kind: "error"; message: string }

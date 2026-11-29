@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <!-- LyricLens placeholder icon: a lens with a music note -->
+  <rect x="4" y="4" width="120" height="120" rx="28" fill="#5a3cc8"/>
+  <circle cx="58" cy="58" r="34" fill="none" stroke="#ffffff" stroke-width="10"/>
+  <line x1="83" y1="83" x2="108" y2="108" stroke="#ffd54a" stroke-width="13" stroke-linecap="round"/>
+  <path d="M52 42 v26" stroke="#ffd54a" stroke-width="6" stroke-linecap="round"/>
+  <path d="M52 42 l14 4" stroke="#ffd54a" stroke-width="6" stroke-linecap="round"/>
+  <circle cx="46" cy="70" r="8" fill="#ffd54a"/>
+</svg>

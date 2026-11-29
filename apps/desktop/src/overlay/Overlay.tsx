@@ -179,7 +179,10 @@ export function Overlay() {
   } as CSSProperties;
 
   return (
-    <div className={`overlay${edit ? " edit" : ""}${paused ? " paused" : ""}`} style={vars}>
+    <div
+      className={`overlay${edit ? " edit" : ""}${paused ? " paused" : ""}${settings.textShadow ? "" : " no-shadow"}`}
+      style={vars}
+    >
       {edit && (
         <>
           <div className="drag-handle" data-tauri-drag-region>
@@ -228,6 +231,8 @@ function Body({ lyrics, index, settings, plainRef, onManualScroll }: BodyProps) 
     case "idle":
       // Nothing playing: keep the overlay empty (fully transparent apart from its background).
       return null;
+    case "ad":
+      return <Status main="Ad" className="ad" />;
     case "error":
       return <Status main="Couldn’t load lyrics" sub={lyrics.message} />;
     case "searching":
